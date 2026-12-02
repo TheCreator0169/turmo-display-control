@@ -3,6 +3,10 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.3 (2026-12-03)
+----------------------
+- Export JSON now makes a .zip with the theme and the pictures it uses (backgrounds, picture boxes); Import JSON reads that .zip, or a plain .json as before. A theme with pictures can be shared as one file. The pictures are checked when imported (only real pictures, saved again as new PNGs) and go into the current theme's folder, so save the theme first.
+
 v0.3.9.2 (2026-12-03)
 ----------------------
 - Wallpaper: Backgrounds, Your picture now makes a wallpaper. Your picture is zoomed until it fills the screen and cut in the middle, never stretched, for the landscape and the portrait screen at once (a 1920x1080 photo is also made portrait from its centre). The wallpaper is not picked or dragged on the canvas; remove it from the widget list. The built-in backgrounds do the same.

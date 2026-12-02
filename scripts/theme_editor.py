@@ -3,9 +3,12 @@ the app re-exports these names, so `app.ThemeEditor` and `app.WidgetConfig` keep
 
 from scripts.gui_common import *  # noqa: F401,F403
 import hashlib
+import tempfile
+import zipfile
 
 from PIL import Image, ImageOps
 
+from scripts import theme_pack
 from scripts import backgrounds
 
 # ─── Theme Editor Data Structures ───
@@ -1297,34 +1300,51 @@ class ThemeEditor:
         modal.show()
 
     def export_json(self):
-        """Export theme as JSON file."""
+        """Export the theme: a .zip with its pictures, or a plain JSON file (no pictures)."""
+        theme_path = self.theme_dir() / "theme.json"
+        with open(theme_path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["widgets"] = [w for w in data.get("widgets", []) if w.get("locked")] + [widget_to_dict(w) for w in self.widgets]
+        pictures = theme_pack.used_pictures(data["widgets"])
         filepath = filedialog.asksaveasfilename(
-            defaultextension=".json",
-            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
-            initialfile=f"{self.theme_name}_custom.json"
-        )
+            defaultextension=".zip" if pictures else ".json",
+            filetypes=[("ZIP with pictures", "*.zip"), ("JSON files", "*.json"), ("All files", "*.*")],
+            initialfile=f"{self.theme_name}_custom" + (".zip" if pictures else ".json"))
         if filepath:
-            theme_path = self.theme_dir() / "theme.json"
-            with open(theme_path, encoding="utf-8") as f:
-                data = json.load(f)
-            data["widgets"] = [w for w in data.get("widgets", []) if w.get("locked")] + [widget_to_dict(w) for w in self.widgets]
-            with open(filepath, "w") as f:
-                json.dump(data, f, indent=2)
+            try:
+                if filepath.lower().endswith(".zip"):
+                    theme_pack.pack(filepath, data, self.theme_dir())
+                else:
+                    with open(filepath, "w") as f:
+                        json.dump(data, f, indent=2)
+            except OSError as e:
+                self.app.toast(tr("Could not save {slug}: {reason}").format(slug=Path(filepath).name, reason=tr(friendly_error(e))), "error")
+                return
             self.app.toast(tr("Theme exported to {path}").format(path=filepath))
 
     def import_json(self):
-        """Import a theme .json (an exported file or a theme.json): its widgets and palette are loaded into the
-        editor under a suggested name. Nothing is saved until the user clicks Save theme."""
-        filepath = filedialog.askopenfilename(filetypes=[("JSON files", "*.json"), ("All files", "*.*")])
+        """Import a theme (.zip made by Export, or a .json: an exported file or a theme.json): its widgets and palette
+        are loaded into the editor under a suggested name, its pictures go into this theme's folder. Nothing else is
+        saved until the user clicks Save theme."""
+        filepath = filedialog.askopenfilename(filetypes=[("Theme files", "*.zip *.json"), ("All files", "*.*")])
         if not filepath:
             return
         path = Path(filepath)
         try:
-            data = json.loads(path.read_text(encoding="utf-8-sig"))
+            if path.suffix.lower() == ".zip":
+                with zipfile.ZipFile(path) as z:
+                    has_pictures = any(theme_pack.MEMBER.match(n) for n in z.namelist())
+                folder = self._picture_dir()
+                if has_pictures and folder is None:
+                    self.app.toast(tr("Save the theme first, then import a theme with pictures."), "error")
+                    return
+                data, _map = theme_pack.unpack(path, folder or Path(tempfile.gettempdir()))
+            else:
+                data = json.loads(path.read_text(encoding="utf-8-sig"))
             if not isinstance(data, dict) or not isinstance(data.get("widgets"), list):
                 raise ValueError("it has no widget list")
             widgets = [widget_from_dict(w) for w in data["widgets"] if isinstance(w, dict) and not w.get("locked")]
-        except (OSError, ValueError, TypeError) as e:  # a bad file leaves the current layout untouched
+        except (OSError, ValueError, TypeError, zipfile.BadZipFile) as e:  # a bad file leaves the current layout untouched
             self.app.toast(tr("Could not import {name}: {reason}").format(name=path.name, reason=tr(friendly_error(e))), "error")
             return
         self.widgets = widgets

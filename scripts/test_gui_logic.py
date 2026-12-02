@@ -2243,6 +2243,98 @@ class EditorPictures(unittest.TestCase):
         self.assertNotIn("color", out)
 
 
+class ThemePack(unittest.TestCase):
+    """v0.3.9.3: Export and Import carry the pictures of a theme (a .zip), and read nothing they should not."""
+
+    def _folder_with_picture(self, root):
+        from PIL import Image
+        folder = Path(root) / "mine"
+        (folder / "images").mkdir(parents=True)
+        Image.new("RGB", (20, 20), (255, 0, 0)).save(folder / "images" / "pic-aa.png")
+        (folder / "theme.json").write_text('{"widgets": []}', encoding="utf-8")
+        data = {"name": "mine", "widgets": [{"type": "image", "id": "background-image", "x": 0, "y": 0, "w": 20, "h": 20,
+                                             "src": "images/pic-aa.png", "fit": "cover"}]}
+        return folder, data
+
+    def test_a_theme_goes_out_and_comes_back_with_its_pictures(self):
+        import zipfile
+        from PIL import Image
+        from scripts import theme_pack
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, data = self._folder_with_picture(tmp)
+            z = Path(tmp) / "out.zip"
+            self.assertEqual(theme_pack.pack(z, data, folder), 1)
+            self.assertEqual(sorted(zipfile.ZipFile(z).namelist()), ["images/pic-aa.png", "theme.json"])
+            back, mapping = theme_pack.unpack(z, Path(tmp) / "other" / "images")
+            new = back["widgets"][0]["src"]
+            self.assertRegex(new, r"^images/pic-[0-9a-f]{10}\.png$")
+            self.assertEqual(mapping, {"images/pic-aa.png": new})
+            with Image.open(Path(tmp) / "other" / new) as pic:
+                self.assertEqual((pic.size, pic.getpixel((5, 5))), ((20, 20), (255, 0, 0, 255)))
+
+    def test_what_a_zip_could_hide_is_not_read(self):
+        import io, zipfile
+        from PIL import Image
+        from scripts import theme_pack
+        png = io.BytesIO()
+        Image.new("RGB", (4, 4), (0, 255, 0)).save(png, "PNG")
+        big = io.BytesIO()
+        Image.new("RGB", (4097, 1), (0, 0, 0)).save(big, "PNG")
+        with tempfile.TemporaryDirectory() as tmp:
+            z = Path(tmp) / "bad.zip"
+            with zipfile.ZipFile(z, "w") as f:
+                f.writestr("theme.json", '{"widgets": [{"type": "image", "id": "a", "src": "images/notpic.png"},'
+                                         ' {"type": "image", "id": "b", "src": "images/ok.png"}]}')
+                f.writestr("../evil.png", png.getvalue())
+                f.writestr("images/../evil2.png", png.getvalue())
+                f.writestr("images/notpic.png", "this is text")
+                f.writestr("images/huge.png", big.getvalue())
+                f.writestr("images/ok.png", png.getvalue())
+            out = Path(tmp) / "dest" / "images"
+            data, mapping = theme_pack.unpack(z, out)
+            self.assertEqual(list(mapping), ["images/ok.png"])
+            self.assertEqual([w["src"] for w in data["widgets"]], ["", mapping["images/ok.png"]])
+            self.assertEqual(len(list(out.iterdir())), 1)
+            self.assertFalse((Path(tmp) / "evil.png").exists() or (Path(tmp) / "dest" / "evil2.png").exists())
+
+    def test_a_file_that_is_not_a_theme_is_refused(self):
+        import zipfile
+        from scripts import theme_pack
+        with tempfile.TemporaryDirectory() as tmp:
+            nope = Path(tmp) / "nope.zip"
+            nope.write_text("not a zip", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                theme_pack.unpack(nope, Path(tmp) / "i")
+            empty = Path(tmp) / "empty.zip"
+            with zipfile.ZipFile(empty, "w") as f:
+                f.writestr("readme.txt", "x")
+            with self.assertRaises(ValueError):
+                theme_pack.unpack(empty, Path(tmp) / "i")
+
+    def test_the_editor_exports_a_zip_with_the_pictures_and_refuses_to_import_them_into_a_draft(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, data = self._folder_with_picture(tmp)
+            custom = Path(tmp)
+            ed = EditorPictures()._editor(folder, folders={"portrait": folder, "landscape": folder})
+            ed.widgets = [app.widget_from_dict(data["widgets"][0])]
+            z = Path(tmp) / "x.zip"
+            with mock.patch.object(app.theme_paths, "custom_dir", lambda: custom),                     mock.patch.object(__import__("scripts.theme_editor", fromlist=["x"]).filedialog, "asksaveasfilename", return_value=str(z)) as ask:
+                ed.export_json()
+            self.assertEqual(ask.call_args.kwargs["defaultextension"], ".zip")
+            self.assertIn("images/pic-aa.png", zipfile.ZipFile(z).namelist())
+            # a draft (the folder is a built-in one): the pictures have nowhere to go
+            draft = Path(tmp) / "themes" / "custom-blank-canvas"
+            draft.mkdir(parents=True)
+            ed2 = EditorPictures()._editor(draft)
+            ed2.widgets = ["untouched"]
+            with mock.patch.object(app.theme_paths, "custom_dir", lambda: custom / "custom"),                     mock.patch.object(__import__("scripts.theme_editor", fromlist=["x"]).filedialog, "askopenfilename", return_value=str(z)):
+                ed2.import_json()
+            self.assertEqual(ed2.widgets, ["untouched"])
+            ed2.app.toast.assert_called_once()
+            self.assertEqual(ed2.app.toast.call_args.args[1], "error")
+
+
 class MonitorExitReport(unittest.TestCase):
     def test_a_worker_that_stops_by_itself_is_explained_in_the_log(self):
         with tempfile.TemporaryDirectory() as tmp:

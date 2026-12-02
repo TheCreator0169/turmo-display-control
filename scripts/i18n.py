@@ -502,6 +502,8 @@ TABLE = {
     "Image": ("Image", "Imagem"),
     "Your picture": ("Votre image", "Sua imagem"),
     "Picture box": ("Cadre image", "Quadro de imagem"),  # v0.3.9.2, wording approved by the user 2026-12-03
+    "Save the theme first, then import a theme with pictures.": ("Enregistrez d'abord le thème, puis importez un thème avec images.",
+                                                                 "Salve o tema primeiro e depois importe um tema com imagens."),  # v0.3.9.3, wording approved by the user 2026-12-03
     "Backgrounds": ("Fonds d'écran", "Planos de fundo"),
     "Picture file": ("Fichier image", "Arquivo de imagem"),
     "Choose picture": ("Choisir une image", "Escolher imagem"),
