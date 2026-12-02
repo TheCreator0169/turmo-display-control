@@ -1351,6 +1351,12 @@ class PawnioRow(unittest.TestCase):
         self.assertIn("os.startfile(PAWNIO_URL)", src)
         self.assertIn("self._refresh_pawnio()", src)
 
+    def test_the_button_is_never_hidden(self):
+        # v0.3.8.8: it used to disappear once the driver was installed ("where is the PawnIO button?")
+        src = open(os.path.join(ROOT, "scripts", "turmo_app_enhanced.py"), encoding="utf-8").read()
+        self.assertIn("self.pawnio_btn.pack()", src)
+        self.assertNotIn("pawnio_btn.pack_forget", src)
+
     def test_words_in_both_languages(self):
         self.addCleanup(app.i18n.set_language, "en")
         for text in ("PawnIO driver", "Get PawnIO (pawnio.eu)", "Installed", "Too old: version 2 or newer is needed.",

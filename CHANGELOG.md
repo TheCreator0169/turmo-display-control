@@ -3,6 +3,10 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.8.8 (2026-12-02)
+----------------------
+- Settings: the "Get PawnIO (pawnio.eu)" button stays visible when the driver is installed (it used to disappear), so the official page is always one click away.
+
 v0.3.8.7 (2026-11-28)
 ----------------------
 - Diagnostics: when the USB link to the display is lost (for example a "write timeout"), the log now says why: which chunk of the frame failed and after how many seconds, or the error of a failed open. Until now it only said "link lost". The cause of the rare write timeout is still unknown (it could not be reproduced on the real display), so this version makes the next occurrence explain itself. The Monitor already reconnects by itself after such a loss.

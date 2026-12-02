@@ -1466,6 +1466,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         control = row(inner, tr("PawnIO driver"), "", desc_var=self.pawnio_status)
         self.pawnio_btn = make_button(control, tr("Get PawnIO (pawnio.eu)"), lambda: os.startfile(PAWNIO_URL),
                                       (self.ui_font, 10), variant="primary", backdrop=bg2)
+        self.pawnio_btn.pack()  # v0.3.8.8: always shown, also when the driver is installed (the link is still useful)
         self._refresh_helper_status()
 
         # Display
@@ -1921,7 +1922,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     # ─── CPU Temp Helper ───
 
     def _refresh_pawnio(self):
-        """Say whether the PawnIO driver (CPU temperature) is installed; offer the official page when it is not."""
+        """Say whether the PawnIO driver (CPU temperature) is installed; the button to the official page stays."""
         version = pawnio_version()
         state = pawnio_state(version)
         self.pawnio_status.set({
@@ -1929,10 +1930,6 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             "old": tr("Too old: version 2 or newer is needed."),
             "ok": f"{tr('Installed')} {version}".strip(),
         }[state])
-        if state == "ok":
-            self.pawnio_btn.pack_forget()
-        elif not self.pawnio_btn.winfo_ismapped():
-            self.pawnio_btn.pack()
 
     def _refresh_helper_status(self):
         """Check if the helper is running and update the status label."""
