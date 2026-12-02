@@ -501,6 +501,7 @@ TABLE = {
     # v0.3.9.0 (wording approved by the user 2026-12-02)
     "Image": ("Image", "Imagem"),
     "Your picture": ("Votre image", "Sua imagem"),
+    "Picture box": ("Cadre image", "Quadro de imagem"),  # v0.3.9.2, wording approved by the user 2026-12-03
     "Backgrounds": ("Fonds d'écran", "Planos de fundo"),
     "Picture file": ("Fichier image", "Arquivo de imagem"),
     "Choose picture": ("Choisir une image", "Escolher imagem"),

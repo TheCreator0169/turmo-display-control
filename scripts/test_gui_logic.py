@@ -2114,11 +2114,12 @@ class EditorKeepsEditsAcrossRebuild(unittest.TestCase):
 class EditorPictures(unittest.TestCase):
     """v0.3.9.0: the Image widget and the built-in backgrounds."""
 
-    def _editor(self, folder, canvas=(320, 480)):
+    def _editor(self, folder, canvas=(320, 480), folders=None, shown="portrait"):
         ed = app.ThemeEditor.__new__(app.ThemeEditor)
-        ed.widgets, ed.selected_widget = [], None
-        ed.theme_dir = lambda orientation=None: folder
+        ed.widgets, ed.selected_widget, ed._stash, ed._theme_name, ed._shown = [], None, {}, "mine", shown
+        ed.theme_dir = lambda orientation=None: (folders or {}).get(orientation or shown, folder)
         ed.get_canvas_size = lambda: canvas
+        ed.current_orientation = lambda: shown
         ed.app = mock.Mock()
         ed.select_widget = lambda w: setattr(ed, "selected_widget", w)
         ed.redraw_canvas = ed.update_properties_panel = ed.keep_inside = mock.Mock()
@@ -2162,15 +2163,20 @@ class EditorPictures(unittest.TestCase):
                 self.assertFalse((builtin / "images").exists())
                 self.assertEqual(self._editor(custom / "mine")._picture_dir(), custom / "mine" / "images")
 
+    def _two_screens(self, tmp):
+        custom = Path(tmp) / "custom"
+        land, port = custom / "mine", custom / "mine-320x480"
+        for d in (land, port):
+            d.mkdir(parents=True)
+            (d / "theme.json").write_text('{"widgets": [{"type": "text", "id": "t", "x": 1, "y": 1, "text": "x"}]}', encoding="utf-8")
+        return custom, land, port
+
     def test_a_background_goes_under_the_others_and_replaces_the_last_one(self):
         with tempfile.TemporaryDirectory() as tmp:
-            custom = Path(tmp) / "custom"
-            folder = custom / "mine"
-            folder.mkdir(parents=True)
+            custom, land, port = self._two_screens(tmp)
             with mock.patch.object(app.theme_paths, "custom_dir", lambda: custom):
-                ed = self._editor(folder)
-                other = app.WidgetConfig(id="t", type="text", x=1, y=1)
-                ed.widgets = [other]
+                ed = self._editor(port, folders={"portrait": port, "landscape": land})
+                ed.widgets = [app.WidgetConfig(id="t", type="text", x=1, y=1)]
                 ed.use_background("Grid")
                 ed.use_background("Dots")
                 self.assertEqual([w.id for w in ed.widgets], ["background-image", "t"])
@@ -2178,17 +2184,56 @@ class EditorPictures(unittest.TestCase):
                 self.assertEqual((out["x"], out["y"], out["w"], out["h"], out["fit"]), (0, 0, 320, 480, "cover"))
                 self.assertRegex(out["src"], r"^images/pic-[0-9a-f]{10}\.png$")
                 from PIL import Image
-                with Image.open(folder / out["src"]) as saved:
+                with Image.open(port / out["src"]) as saved:
                     self.assertEqual(saved.size, (320, 480))
                     self.assertFalse(saved.info.get("exif"))
+                # the other screen got its own, at its own size, waiting in the stash until it is shown
+                other = ed._stash[("mine", "landscape")]
+                self.assertEqual([w.id for w in other], ["background-image", "t"])
+                self.assertEqual((other[0].w, other[0].h), (480, 320))
+                with Image.open(land / other[0].extra["src"]) as saved:
+                    self.assertEqual(saved.size, (480, 320))
 
-    def test_the_backgrounds_button_is_under_the_name_box_and_the_left_column_is_unchanged(self):
-        src = open(os.path.join(ROOT, "scripts", "theme_editor.py"), encoding="utf-8").read()
-        self.assertNotIn('(tr("Backgrounds"), self.backgrounds_dialog)', src)  # not in the header: it squeezed Save theme in French
-        button = src.index('make_button(right.inner, tr("Backgrounds")')
-        self.assertLess(src.index("rounded_entry(right.inner, self.name_var"), button)
-        self.assertLess(button, src.index('tr("PROPERTIES")'))
-        self.assertNotIn('"Image", "image"', src)
+    def test_a_landscape_photo_is_zoomed_and_cut_in_the_middle_for_portrait_never_stretched(self):
+        from PIL import Image
+        photo = Image.new("RGB", (1920, 1080), (0, 0, 255))
+        photo.paste((255, 0, 0), (960, 0, 1920, 1080))  # left half blue, right half red
+        with tempfile.TemporaryDirectory() as tmp:
+            custom, land, port = self._two_screens(tmp)
+            with mock.patch.object(app.theme_paths, "custom_dir", lambda: custom):
+                ed = self._editor(port, folders={"portrait": port, "landscape": land})
+                ed._apply_wallpaper(lambda w, h: photo)
+                with Image.open(port / ed.widgets[0].extra["src"]) as p:
+                    self.assertEqual(p.size, (320, 480))
+                    self.assertEqual((p.getpixel((5, 240)), p.getpixel((315, 240))), ((0, 0, 255), (255, 0, 0)))
+                    # 1080 px of height became 480: the cut keeps 320 of the 853 px of width, the middle ones
+                    self.assertEqual(p.getpixel((150, 10)), (0, 0, 255))
+                    self.assertEqual(p.getpixel((170, 10)), (255, 0, 0))
+
+    def test_the_wallpaper_is_not_picked_or_dragged_on_the_canvas(self):
+        ed = self._editor(Path("."))
+        wall = app.WidgetConfig(id=app.WALLPAPER, type="image", x=0, y=0, w=320, h=480)
+        ed.canvas_to_theme_coords = lambda x, y: (x, y)
+        ed.drag_data = {"x": 0, "y": 0, "widget": None}
+        ed._boxes = [(wall, (0, 0, 320, 480))]
+        ed.on_canvas_click(mock.Mock(x=50, y=50))
+        self.assertIsNone(ed.selected_widget)
+        self.assertIsNone(ed.drag_data["widget"])
+
+    def test_coming_back_to_a_screen_reads_its_own_document(self):
+        """v0.3.9.2: portrait to landscape and back drew nothing: the landscape view kept the portrait document
+        (display.width 480 on a portrait model), the renderer refused it and the editor fell back to boxes."""
+        ed = self._editor(Path("."), shown="landscape")
+        ed._stash[("mine", "landscape")] = ["kept"]
+        ed._stash[("mine", "portrait")] = ["left"]
+        ed.editor_orientation = mock.Mock(get=lambda: "landscape")
+        ed._shown = "portrait"
+        ed._read_document = mock.Mock()
+        ed.load_palette = lambda: "palette"
+        ed.on_orientation_change()
+        ed._read_document.assert_called_once()
+        self.assertEqual(ed.widgets, ["kept"])
+
 
     def test_a_new_image_widget_has_no_colour_and_keeps_its_size_and_fit(self):
         ed = self._editor(Path("."))

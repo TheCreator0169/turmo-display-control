@@ -3,6 +3,12 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.2 (2026-12-03)
+----------------------
+- Wallpaper: Backgrounds, Your picture now makes a wallpaper. Your picture is zoomed until it fills the screen and cut in the middle, never stretched, for the landscape and the portrait screen at once (a 1920x1080 photo is also made portrait from its centre). The wallpaper is not picked or dragged on the canvas; remove it from the widget list. The built-in backgrounds do the same.
+- New: Picture box (in the same dialog) adds a picture in a box you can move and resize, as before.
+- Fix: after portrait, landscape and back, the Theme Editor drew boxes instead of the theme (it kept the document of the other screen). Each screen now reads its own document.
+
 v0.3.9.1 (2026-12-02)
 ----------------------
 - Fix: in French and Portuguese the Backgrounds button in the Theme Editor header squeezed Save theme. The button is now under the theme name box, always shown, with room in any language.

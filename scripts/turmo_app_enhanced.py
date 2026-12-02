@@ -82,7 +82,7 @@ from scripts.about_page import AboutPage  # noqa: E402
 from scripts.logs_page import LogsPage  # noqa: E402
 from scripts.first_run import FirstRunPage  # noqa: E402
 from scripts.theme_editor import (  # noqa: F401
-    WidgetConfig, tk_colour, ThemePalette, widget_defaults, widget_from_dict, widget_to_dict, ThemeEditor, DEFAULT_THEME, WIDGET_FIELDS, SIZED_TYPES,
+    WidgetConfig, tk_colour, ThemePalette, widget_defaults, widget_from_dict, widget_to_dict, ThemeEditor, DEFAULT_THEME, WIDGET_FIELDS, SIZED_TYPES, WALLPAPER,
 )
 
 

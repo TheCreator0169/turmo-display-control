@@ -60,6 +60,7 @@ class ThemePalette:
 WIDGET_FIELDS = ("id", "type", "x", "y", "w", "h", "sensor", "format", "font_size", "color", "background",
                  "thickness", "text", "align", "color_rules")
 SIZED_TYPES = ("rect", "gauge", "bar", "graph", "image")
+WALLPAPER = "background-image"  # the id of the wallpaper widget: lowest, not clicked or dragged on the canvas
 
 
 def widget_defaults(wtype):
@@ -334,6 +335,7 @@ class ThemeEditor:
             self.load_current_theme()
             return
         self.widgets, self.selected_widget = kept, None
+        self._read_document()  # the document of THIS orientation: its display size and model, not the one left
         self.palette = self.load_palette()
         self.redraw_canvas()
         self.update_properties_panel()
@@ -949,10 +951,10 @@ class ThemeEditor:
         widget.x = max(0, min(widget.x, tw - (box[2] - widget.x)))
         widget.y = max(0, min(widget.y, th - (box[3] - widget.y)))
 
-    def _picture_dir(self):
+    def _picture_dir(self, orientation=None):
         """Where a picture of this theme goes: images/ in the theme's own folder, and only when that folder is the
         user's (a New theme draft and the blank canvas live in themes/, which is never written to). None otherwise."""
-        folder = self.theme_dir()
+        folder = self.theme_dir(orientation)
         try:
             if folder.resolve().is_relative_to(theme_paths.custom_dir().resolve()):
                 return folder / "images"
@@ -960,11 +962,11 @@ class ThemeEditor:
             pass
         return None
 
-    def _store_picture(self, img, cover=False) -> str:
+    def _store_picture(self, img, cover=False, folder=None, size=None):
         """Save a picture into the theme folder as a new PNG (no metadata, at most the display's size) and return
-        its path in the theme, e.g. images/pic-1a2b3c4d5e.png."""
-        folder = self._picture_dir()
-        tw, th = self.get_canvas_size()
+        its path in the theme, e.g. images/pic-1a2b3c4d5e.png, and its size."""
+        folder = folder or self._picture_dir()
+        tw, th = size or self.get_canvas_size()
         img = ImageOps.exif_transpose(img)
         img = ImageOps.fit(img.convert("RGB"), (tw, th)) if cover else img.convert("RGBA")
         if not cover:
@@ -974,30 +976,44 @@ class ThemeEditor:
         img.save(folder / name)
         return f"images/{name}", img.size
 
-    def choose_picture(self):
-        """Pick a picture file for the selected Image widget."""
-        w = self.selected_widget
-        if not w or w.type != "image":
-            return
+    def _ask_picture(self):
+        """A picture file chosen by the user, opened (the whole of it in memory), or None. Needs a saved theme."""
         if self._picture_dir() is None:
             self.app.toast(tr("Save the theme first, then add a picture."), "error")
-            return
+            return None
         path = filedialog.askopenfilename(title=tr("Choose picture"), filetypes=[
             (tr("Pictures"), "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
         if not path:
-            return
+            return None
         try:
             with Image.open(path) as src:
-                rel, size = self._store_picture(src)
+                return ImageOps.exif_transpose(src).convert("RGB")
         except (OSError, ValueError) as e:
             self.app.toast(tr("Could not use this picture: {reason}").format(reason=tr(friendly_error(e))), "error")
+            return None
+
+    def choose_picture(self):
+        """Pick a picture file for the selected Image widget (a picture in a box)."""
+        w = self.selected_widget
+        if not w or w.type != "image":
             return
+        img = self._ask_picture()
+        if img is None:
+            return
+        rel, size = self._store_picture(img)
         w.extra["src"] = rel
         w.w, w.h = size
         w.keys |= {"w", "h"}
         self.keep_inside(w)
         self.redraw_canvas()
         self.update_properties_panel()
+
+    def choose_wallpaper(self):
+        """v0.3.9.2: a picture of the user's as the wallpaper: zoomed until it fills the screen and cut in the middle
+        (never stretched), for the landscape and the portrait screen alike."""
+        img = self._ask_picture()
+        if img is not None:
+            self._apply_wallpaper(lambda w, h: img)
 
     def backgrounds_dialog(self):
         """v0.3.9.0: the built-in backgrounds (one click each) and a picture of your own, in an in-app dialog."""
@@ -1013,6 +1029,10 @@ class ThemeEditor:
             modal.close()
             self.use_background(name)
 
+        def wallpaper():
+            modal.close()
+            self.choose_wallpaper()
+
         def own():
             modal.close()
             self.add_widget("image")
@@ -1022,26 +1042,55 @@ class ThemeEditor:
             make_button(grid, tr(name), lambda n=name: pick(n), (app.ui_font, 10), variant="ghost", backdrop=bg2,
                         small=True).grid(row=i // 2, column=i % 2, sticky="ew", padx=(0, 4) if i % 2 == 0 else (4, 0),
                                          pady=(0, 8))
-        make_button(modal.body, tr("Your picture"), own, (app.ui_font, 10), variant="primary", backdrop=bg2).pack(
+        make_button(modal.body, tr("Your picture"), wallpaper, (app.ui_font, 10), variant="primary", backdrop=bg2).pack(
+            fill=tk.X, pady=(6, 0))
+        make_button(modal.body, tr("Picture box"), own, (app.ui_font, 10), variant="ghost", backdrop=bg2).pack(
             fill=tk.X, pady=(6, 0))
         modal.show()
 
     def use_background(self, name):
-        """A built-in background as a full-screen Image widget under the others (it replaces the last one)."""
-        if self._picture_dir() is None:
-            self.app.toast(tr("Save the theme first, then add a picture."), "error")
-            return
-        tw, th = self.get_canvas_size()
-        try:
-            rel, _size = self._store_picture(backgrounds.make(name, tw, th), cover=True)
-        except (OSError, ValueError) as e:
-            self.app.toast(tr("Could not use this picture: {reason}").format(reason=tr(friendly_error(e))), "error")
-            return
-        self.widgets = [x for x in self.widgets if x.id != "background-image"]
-        widget = WidgetConfig(id="background-image", type="image", x=0, y=0, w=tw, h=th,
-                              extra={"src": rel, "fit": "cover"}, keys={"x", "y", "w", "h"})
-        self.widgets.insert(0, widget)
-        self.select_widget(widget)
+        """A built-in background as the wallpaper."""
+        self._apply_wallpaper(lambda w, h: backgrounds.make(name, w, h))
+
+    def _widgets_on_disk(self, orientation):
+        folder = self.theme_dir(orientation)
+        with open(folder / "theme.json", encoding="utf-8") as f:
+            return [widget_from_dict(w) for w in json.load(f).get("widgets", []) if not w.get("locked")]
+
+    def _apply_wallpaper(self, make):
+        """The wallpaper of both screens at once: `make(w, h)` gives the picture, cut to each size (a landscape photo
+        is also made portrait from its middle). It is the lowest widget, id background-image, and cannot be dragged."""
+        shown = self.current_orientation()
+        sizes = {"landscape": LANDSCAPE_SIZE, "portrait": TURING_SIZE}
+        done = False
+        for orientation in (shown, "portrait" if shown == "landscape" else "landscape"):
+            folder = self._picture_dir(orientation)
+            own_folder = self.theme_dir(orientation).name.endswith("-320x480") == (orientation == "portrait")
+            if folder is None or not own_folder:
+                if orientation == shown:
+                    self.app.toast(tr("Save the theme first, then add a picture."), "error")
+                    return
+                continue  # that screen has no folder of its own in this theme
+            tw, th = sizes[orientation]
+            try:
+                rel, _size = self._store_picture(make(tw, th), cover=True, folder=folder, size=(tw, th))
+            except (OSError, ValueError) as e:
+                self.app.toast(tr("Could not use this picture: {reason}").format(reason=tr(friendly_error(e))), "error")
+                return
+            if orientation == shown:
+                widgets = self.widgets
+            else:
+                widgets = self._stash.get((self.theme_name, orientation))
+                if widgets is None:
+                    widgets = self._stash[(self.theme_name, orientation)] = self._widgets_on_disk(orientation)
+            widget = WidgetConfig(id=WALLPAPER, type="image", x=0, y=0, w=tw, h=th,
+                                  extra={"src": rel, "fit": "cover"}, keys={"x", "y", "w", "h"})
+            widgets[:] = [x for x in widgets if x.id != WALLPAPER]
+            widgets.insert(0, widget)
+            if orientation == shown:
+                self.select_widget(widget)
+            done = True
+        return done
 
     def on_extra_change(self, key, value):
         """A property that has no field of its own in WidgetConfig (icon, size, stroke): kept in `extra`."""
@@ -1061,7 +1110,7 @@ class ThemeEditor:
         """Handle canvas click - select widget."""
         theme_x, theme_y = self.canvas_to_theme_coords(event.x, event.y)
 
-        widget = pick_topmost(self._boxes, event.x, event.y)  # the topmost one under the pointer
+        widget = pick_topmost([b for b in self._boxes if b[0].id != WALLPAPER], event.x, event.y)  # the topmost one under the pointer
         if widget is not None:
             self.select_widget(widget)
             self.drag_data["x"] = theme_x - widget.x  # drag offset
@@ -1091,6 +1140,19 @@ class ThemeEditor:
         """Handle double click - could open advanced properties."""
         pass
 
+    def _read_document(self):
+        """The theme document and the locked widgets of the orientation shown, from its theme.json (not the widgets)."""
+        theme_path = self.theme_dir() / "theme.json"
+        if theme_path.exists():
+            with open(theme_path, encoding="utf-8") as f:
+                data = json.load(f)
+            # locked background widgets are skipped here and put back under the widgets when the theme is drawn
+            self._locked = [w for w in data.get("widgets", []) if w.get("locked")]
+            self._doc = {k: v for k, v in data.items() if k != "widgets"}
+            self._cache = {}
+            return data
+        return None
+
     def load_current_theme(self):
         """Load the current theme's widgets (the folder of the orientation shown)."""
         theme_path = self.theme_dir() / "theme.json"
@@ -1102,13 +1164,8 @@ class ThemeEditor:
             # a built-in theme cannot be saved over: the name box offers a copy's name instead
             self.name_var.set(self.theme_name if is_editable_theme(self.theme_name)
                               else self._suggest_name(f"{self.theme_name}-copy"))
-        if theme_path.exists():
-            with open(theme_path, encoding="utf-8") as f:
-                data = json.load(f)
-            # locked background widgets are skipped here and put back under the widgets when the theme is drawn
-            self._locked = [w for w in data.get("widgets", []) if w.get("locked")]
-            self._doc = {k: v for k, v in data.items() if k != "widgets"}
-            self._cache = {}
+        data = self._read_document()
+        if data is not None:
             self.widgets = [widget_from_dict(w) for w in data.get("widgets", []) if not w.get("locked")]
             self.palette = self.load_palette()
             self.redraw_canvas()
@@ -1168,6 +1225,7 @@ class ThemeEditor:
             shutil.copy2(theme_path, theme_path.with_suffix(".json.bak"))
             with open(theme_path, "w") as f:
                 json.dump(data, f, indent=2)
+            self._save_other_wallpaper(folders, orientation)
             if slug != "custom-blank-canvas":  # the card reads the landscape file, whichever orientation was saved
                 for other in folders.values():
                     theme_paths.set_title(other, slug)
@@ -1182,6 +1240,25 @@ class ThemeEditor:
         self.app.status_var.set(tr("Theme saved: {slug} ({orientation})").format(slug=slug, orientation=orientation))
         if hasattr(self.app, "_gallery_grid"):
             self.app._gallery_render()
+
+    def _save_other_wallpaper(self, folders, orientation):
+        """The wallpaper made for the screen that is not shown (see _apply_wallpaper) goes into its theme.json too,
+        so one Save keeps it on both screens. Its other widgets are left as they are in that file."""
+        other = "portrait" if orientation == "landscape" else "landscape"
+        widgets = self._stash.get((self.theme_name, other))
+        path = folders[other] / "theme.json"
+        if not widgets or not path.is_file():
+            return
+        wall = [widget_to_dict(w) for w in widgets if w.id == WALLPAPER]
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        kept = [w for w in data.get("widgets", []) if w.get("id") != WALLPAPER]
+        first = next((i for i, w in enumerate(kept) if not w.get("locked")), len(kept))
+        if wall == [w for w in data.get("widgets", []) if w.get("id") == WALLPAPER]:
+            return
+        data["widgets"] = kept[:first] + wall + kept[first:]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
 
     def name_slug(self) -> str:
         """Folder name from the name box: lower case, letters, digits and dashes; empty gives a default."""
