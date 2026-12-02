@@ -2111,6 +2111,93 @@ class EditorKeepsEditsAcrossRebuild(unittest.TestCase):
         self.assertEqual(src.count("ThemeEditor(self, self.editor_frame"), 1)
 
 
+class EditorPictures(unittest.TestCase):
+    """v0.3.9.0: the Image widget and the built-in backgrounds."""
+
+    def _editor(self, folder, canvas=(320, 480)):
+        ed = app.ThemeEditor.__new__(app.ThemeEditor)
+        ed.widgets, ed.selected_widget = [], None
+        ed.theme_dir = lambda orientation=None: folder
+        ed.get_canvas_size = lambda: canvas
+        ed.app = mock.Mock()
+        ed.select_widget = lambda w: setattr(ed, "selected_widget", w)
+        ed.redraw_canvas = ed.update_properties_panel = ed.keep_inside = mock.Mock()
+        ed.palette = mock.Mock(colors={})
+        return ed
+
+    def test_every_background_has_the_exact_size_and_some_picture(self):
+        from scripts import backgrounds
+        for name in backgrounds.NAMES:
+            for size in ((320, 480), (480, 320)):
+                img = backgrounds.make(name, *size)
+                self.assertEqual((img.size, img.mode), (size, "RGB"), name)
+                self.assertNotEqual(img.getextrema(), ((img.getpixel((0, 0))[0],) * 2,) * 3, name)  # not one flat colour
+                self.assertEqual(img.tobytes(), backgrounds.make(name, *size).tobytes())
+
+    def test_the_monitor_renderer_draws_the_saved_picture(self):
+        import json
+        from PIL import Image
+        from scripts.editor_render import Shot
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "images").mkdir()
+            Image.new("RGB", (100, 100), (255, 0, 0)).save(Path(tmp) / "images" / "p.png")
+            doc = json.loads((app.PROJECT_ROOT / "themes" / "custom-blank-canvas-320x480" / "theme.json").read_text(encoding="utf-8"))
+            doc.pop("widgets")
+            widget = {"type": "image", "id": "pic", "x": 10, "y": 10, "w": 100, "h": 100, "src": "images/p.png", "fit": "stretch"}
+            img = Shot(doc, Path(tmp), [widget]).image()
+            self.assertEqual(img.getpixel((60, 60)), (255, 0, 0))
+            self.assertNotEqual(img.getpixel((200, 300)), (255, 0, 0))
+
+    def test_a_picture_is_refused_where_the_theme_folder_is_a_built_in_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            custom = Path(tmp) / "custom"
+            builtin = Path(tmp) / "themes" / "custom-blank-canvas"
+            custom.mkdir(), builtin.mkdir(parents=True)
+            with mock.patch.object(app.theme_paths, "custom_dir", lambda: custom):
+                ed = self._editor(builtin)
+                self.assertIsNone(ed._picture_dir())
+                ed.use_background("Grid")
+                ed.app.toast.assert_called_once()
+                self.assertEqual(ed.widgets, [])
+                self.assertFalse((builtin / "images").exists())
+                self.assertEqual(self._editor(custom / "mine")._picture_dir(), custom / "mine" / "images")
+
+    def test_a_background_goes_under_the_others_and_replaces_the_last_one(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            custom = Path(tmp) / "custom"
+            folder = custom / "mine"
+            folder.mkdir(parents=True)
+            with mock.patch.object(app.theme_paths, "custom_dir", lambda: custom):
+                ed = self._editor(folder)
+                other = app.WidgetConfig(id="t", type="text", x=1, y=1)
+                ed.widgets = [other]
+                ed.use_background("Grid")
+                ed.use_background("Dots")
+                self.assertEqual([w.id for w in ed.widgets], ["background-image", "t"])
+                out = app.widget_to_dict(ed.widgets[0])
+                self.assertEqual((out["x"], out["y"], out["w"], out["h"], out["fit"]), (0, 0, 320, 480, "cover"))
+                self.assertRegex(out["src"], r"^images/pic-[0-9a-f]{10}\.png$")
+                from PIL import Image
+                with Image.open(folder / out["src"]) as saved:
+                    self.assertEqual(saved.size, (320, 480))
+                    self.assertFalse(saved.info.get("exif"))
+
+    def test_the_backgrounds_button_is_under_the_name_box_and_the_left_column_is_unchanged(self):
+        src = open(os.path.join(ROOT, "scripts", "theme_editor.py"), encoding="utf-8").read()
+        self.assertNotIn('(tr("Backgrounds"), self.backgrounds_dialog)', src)  # not in the header: it squeezed Save theme in French
+        button = src.index('make_button(right.inner, tr("Backgrounds")')
+        self.assertLess(src.index("rounded_entry(right.inner, self.name_var"), button)
+        self.assertLess(button, src.index('tr("PROPERTIES")'))
+        self.assertNotIn('"Image", "image"', src)
+
+    def test_a_new_image_widget_has_no_colour_and_keeps_its_size_and_fit(self):
+        ed = self._editor(Path("."))
+        ed.add_widget("image")
+        out = app.widget_to_dict(ed.widgets[0])
+        self.assertEqual((out["type"], out["w"], out["h"], out["src"], out["fit"]), ("image", 160, 160, "", "contain"))
+        self.assertNotIn("color", out)
+
+
 class MonitorExitReport(unittest.TestCase):
     def test_a_worker_that_stops_by_itself_is_explained_in_the_log(self):
         with tempfile.TemporaryDirectory() as tmp:

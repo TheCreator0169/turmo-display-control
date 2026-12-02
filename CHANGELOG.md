@@ -3,6 +3,16 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.1 (2026-12-02)
+----------------------
+- Fix: in French and Portuguese the Backgrounds button in the Theme Editor header squeezed Save theme. The button is now under the theme name box, always shown, with room in any language.
+
+v0.3.9.0 (2026-12-02)
+----------------------
+- New: backgrounds. The Theme Editor has a Backgrounds button: six built-in backgrounds (Midnight, Aurora, Grid, Carbon, Glow, Dots), drawn by the app, and Your picture, to use a PNG/JPG/WebP file of your own. They are Image widgets: you can move, resize, fit (stretch, contain, cover) and round them. The picture is copied into the theme folder (as a new PNG, without photo metadata), so the theme stays in one place.
+- Save the theme first: a New theme draft has no folder of its own yet, so the editor asks you to save it before adding a picture.
+- Limit: Export JSON and Import JSON carry the widgets, not the picture files.
+
 v0.3.8.9 (2026-12-02)
 ----------------------
 - Fix: switching the language (or the app theme) rebuilds the window, and the Theme Editor used to lose the edits not saved yet. They now stay: widgets, selection, name box, orientation and the New theme draft.

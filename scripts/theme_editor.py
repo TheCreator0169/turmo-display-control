@@ -2,6 +2,11 @@
 the app re-exports these names, so `app.ThemeEditor` and `app.WidgetConfig` keep working."""
 
 from scripts.gui_common import *  # noqa: F401,F403
+import hashlib
+
+from PIL import Image, ImageOps
+
+from scripts import backgrounds
 
 # ─── Theme Editor Data Structures ───
 
@@ -54,7 +59,7 @@ class ThemePalette:
 
 WIDGET_FIELDS = ("id", "type", "x", "y", "w", "h", "sensor", "format", "font_size", "color", "background",
                  "thickness", "text", "align", "color_rules")
-SIZED_TYPES = ("rect", "gauge", "bar", "graph")
+SIZED_TYPES = ("rect", "gauge", "bar", "graph", "image")
 
 
 def widget_defaults(wtype):
@@ -236,11 +241,12 @@ class ThemeEditor:
             ("\uE734", "Icon", "icon", "Round icon"),
         ]
         self._glyphs = {wtype: glyph for glyph, _label, wtype, _sub in widget_types}
+        self._glyphs["image"] = "\uE91B"
         for i, (glyph, label, wtype, sub) in enumerate(widget_types):
             WidgetTile(tiles, glyph, tr(label), tr(sub), lambda t=wtype: self.add_widget(t), bg2, bg2, (ICON_FONT, 14),
                        (app.ui_semibold, 10), small).grid(row=i // 2, column=i % 2, sticky="ew",
                                                           padx=(0, 4) if i % 2 == 0 else (4, 0),
-                                                          pady=(0, 8) if i < 6 else 0)
+                                                          pady=(0, 8) if i // 2 < (len(widget_types) - 1) // 2 else 0)
 
         # Under the palette: the widgets already in the theme, to pick one without hunting for it on the canvas
         tk.Frame(column.body, bg=PALETTE["line"], height=1).pack(fill=tk.X)
@@ -294,6 +300,9 @@ class ThemeEditor:
         self.name_var = tk.StringVar(value=self.theme_name)
         self._named = self.theme_name
         rounded_entry(right.inner, self.name_var, bg0, (app.ui_font, 10))[0].pack(fill=tk.X, padx=14)
+        # v0.3.9.1: under the name box, always shown, wide enough in any language (in the header it squeezed Save theme)
+        make_button(right.inner, tr("Backgrounds"), self.backgrounds_dialog, (app.ui_font, 10), variant="primary",
+                    backdrop=bg0).pack(fill=tk.X, padx=14, pady=(8, 0))
         tk.Label(right.inner, text=tr("PROPERTIES"), bg=bg0, fg=PALETTE["muted"], font=(app.ui_font, 8, "bold"),
                  anchor="w").pack(fill=tk.X, padx=14, pady=(16, 8))
         self.props_actions = tk.Frame(right.inner, bg=bg0)  # Duplicate and Delete: always in sight
@@ -562,16 +571,20 @@ class ThemeEditor:
             color="@card" if wtype == "rect" and "card" in self.palette.colors else "@accent",
             background="@track" if wtype in ("gauge", "graph", "bar") else "",
             thickness=8 if wtype == "gauge" else 0, text="Label" if wtype == "text" else "", align="left")
-        if wtype == "icon":
+        if wtype == "image":
+            widget.w = widget.h = 160
+            widget.extra.update(src="", fit="contain")
+        elif wtype == "icon":
             widget.extra.update(icon="cpu", size=48, stroke=2)
         elif wtype == "rect":  # a card: rounded, with a thin accent edge
             widget.extra.update(radius=12, outline="@accent", outline_width=1)
         elif wtype == "bar":
             widget.extra.update(radius=7)
-        widget.keys = {"x", "y", "color"} | {
+        widget.keys = ({"x", "y"} if wtype == "image" else {"x", "y", "color"}) | {
             "rect": {"w", "h"}, "gauge": {"w", "h", "sensor", "background", "thickness"},
             "graph": {"w", "h", "sensor", "background"}, "bar": {"w", "h", "sensor", "background"}, "text": {"text", "font_size"},
-            "clock": {"format", "font_size"}, "metric": {"sensor", "format", "font_size"}, "icon": set()}[wtype]
+            "clock": {"format", "font_size"}, "metric": {"sensor", "format", "font_size"}, "icon": set(),
+            "image": {"w", "h"}}[wtype]
         self.widgets.append(widget)
         self.select_widget(widget)
 
@@ -740,10 +753,20 @@ class ThemeEditor:
             fs = tk.Frame(fs_row, bg=bg0)
             fs.grid(row=0, column=0, sticky="ew", padx=(0, 6))
             spin(fs, tk.IntVar(value=w.font_size), 6, 120, "font_size")
-        colour_field(tr("Fill") if w.type == "rect" else tr("Color"), "color")
+        if w.type == "image":
+            label(host, tr("Picture file"), 6)
+            tk.Label(host, text=w.extra.get("src") or "-", bg=bg0, fg=PALETTE["dim"], font=mono, anchor="w").pack(fill=tk.X)
+            make_button(host, tr("Choose picture"), self.choose_picture, font, variant="ghost", backdrop=bg0,
+                        small=True).pack(anchor="w", pady=(6, 0))
+            label(host, tr("Fit"))
+            Select(host, ["stretch", "contain", "cover"], w.extra.get("fit", "stretch"),
+                   lambda v: self.on_extra_change("fit", v), bg0, font, variable=tk.StringVar(value=w.extra.get("fit", "stretch")),
+                   width=200).pack(anchor="w")
+        else:
+            colour_field(tr("Fill") if w.type == "rect" else tr("Color"), "color")
         if w.type in ("gauge", "graph", "bar"):
             colour_field(tr("Background"), "background")
-        if w.type in ("rect", "bar"):
+        if w.type in ("rect", "bar", "image"):
             label(host, tr("Corner radius (px)"))
             rr = tk.Frame(host, bg=bg0)
             rr.pack(fill=tk.X)
@@ -751,7 +774,7 @@ class ThemeEditor:
             rr.columnconfigure(1, weight=1, uniform="pair")
             cell = tk.Frame(rr, bg=bg0)
             cell.grid(row=0, column=0, sticky="ew", padx=(0, 6))
-            spin(cell, tk.IntVar(value=int(w.extra.get("radius", 0 if w.type == "rect" else 4))), 0, 60, "radius",
+            spin(cell, tk.IntVar(value=int(w.extra.get("radius", 4 if w.type == "bar" else 0))), 0, 60, "radius",
                  extra=True)
         if w.type == "gauge":
             label(host, tr("Thickness (px)"))
@@ -925,6 +948,100 @@ class ThemeEditor:
             box = (widget.x, widget.y, widget.x + max(widget.w, 1), widget.y + max(widget.h, 1))
         widget.x = max(0, min(widget.x, tw - (box[2] - widget.x)))
         widget.y = max(0, min(widget.y, th - (box[3] - widget.y)))
+
+    def _picture_dir(self):
+        """Where a picture of this theme goes: images/ in the theme's own folder, and only when that folder is the
+        user's (a New theme draft and the blank canvas live in themes/, which is never written to). None otherwise."""
+        folder = self.theme_dir()
+        try:
+            if folder.resolve().is_relative_to(theme_paths.custom_dir().resolve()):
+                return folder / "images"
+        except OSError:  # ok: a folder that cannot be resolved is not the user's
+            pass
+        return None
+
+    def _store_picture(self, img, cover=False) -> str:
+        """Save a picture into the theme folder as a new PNG (no metadata, at most the display's size) and return
+        its path in the theme, e.g. images/pic-1a2b3c4d5e.png."""
+        folder = self._picture_dir()
+        tw, th = self.get_canvas_size()
+        img = ImageOps.exif_transpose(img)
+        img = ImageOps.fit(img.convert("RGB"), (tw, th)) if cover else img.convert("RGBA")
+        if not cover:
+            img.thumbnail((max(tw, th), max(tw, th)))
+        name = "pic-" + hashlib.sha1(img.tobytes()).hexdigest()[:10] + ".png"
+        folder.mkdir(parents=True, exist_ok=True)
+        img.save(folder / name)
+        return f"images/{name}", img.size
+
+    def choose_picture(self):
+        """Pick a picture file for the selected Image widget."""
+        w = self.selected_widget
+        if not w or w.type != "image":
+            return
+        if self._picture_dir() is None:
+            self.app.toast(tr("Save the theme first, then add a picture."), "error")
+            return
+        path = filedialog.askopenfilename(title=tr("Choose picture"), filetypes=[
+            (tr("Pictures"), "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
+        if not path:
+            return
+        try:
+            with Image.open(path) as src:
+                rel, size = self._store_picture(src)
+        except (OSError, ValueError) as e:
+            self.app.toast(tr("Could not use this picture: {reason}").format(reason=tr(friendly_error(e))), "error")
+            return
+        w.extra["src"] = rel
+        w.w, w.h = size
+        w.keys |= {"w", "h"}
+        self.keep_inside(w)
+        self.redraw_canvas()
+        self.update_properties_panel()
+
+    def backgrounds_dialog(self):
+        """v0.3.9.0: the built-in backgrounds (one click each) and a picture of your own, in an in-app dialog."""
+        app = self.app
+        modal = Modal(app, tr("Backgrounds"), width=380)
+        bg2 = PALETTE["bg2"]
+        grid = tk.Frame(modal.body, bg=bg2)
+        grid.pack(fill=tk.X)
+        grid.columnconfigure(0, weight=1, uniform="bg")
+        grid.columnconfigure(1, weight=1, uniform="bg")
+
+        def pick(name):
+            modal.close()
+            self.use_background(name)
+
+        def own():
+            modal.close()
+            self.add_widget("image")
+            self.choose_picture()
+
+        for i, name in enumerate(backgrounds.NAMES):
+            make_button(grid, tr(name), lambda n=name: pick(n), (app.ui_font, 10), variant="ghost", backdrop=bg2,
+                        small=True).grid(row=i // 2, column=i % 2, sticky="ew", padx=(0, 4) if i % 2 == 0 else (4, 0),
+                                         pady=(0, 8))
+        make_button(modal.body, tr("Your picture"), own, (app.ui_font, 10), variant="primary", backdrop=bg2).pack(
+            fill=tk.X, pady=(6, 0))
+        modal.show()
+
+    def use_background(self, name):
+        """A built-in background as a full-screen Image widget under the others (it replaces the last one)."""
+        if self._picture_dir() is None:
+            self.app.toast(tr("Save the theme first, then add a picture."), "error")
+            return
+        tw, th = self.get_canvas_size()
+        try:
+            rel, _size = self._store_picture(backgrounds.make(name, tw, th), cover=True)
+        except (OSError, ValueError) as e:
+            self.app.toast(tr("Could not use this picture: {reason}").format(reason=tr(friendly_error(e))), "error")
+            return
+        self.widgets = [x for x in self.widgets if x.id != "background-image"]
+        widget = WidgetConfig(id="background-image", type="image", x=0, y=0, w=tw, h=th,
+                              extra={"src": rel, "fit": "cover"}, keys={"x", "y", "w", "h"})
+        self.widgets.insert(0, widget)
+        self.select_widget(widget)
 
     def on_extra_change(self, key, value):
         """A property that has no field of its own in WidgetConfig (icon, size, stroke): kept in `extra`."""
