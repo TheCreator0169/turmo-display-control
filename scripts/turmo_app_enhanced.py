@@ -423,6 +423,12 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         else:
             self.root.after(800, self._prebuild_editor, gen)
 
+    def _make_theme_editor(self):
+        """v0.3.8.9: after a rebuild (language, theme) the new editor takes back the edits of the one that was dropped."""
+        snap, self._editor_snapshot = getattr(self, "_editor_snapshot", None), None
+        self.theme_editor = ThemeEditor(self, self.editor_frame, restore=snap)
+        self.editor_initialized = True
+
     def _prebuild_editor(self, gen):
         """v0.3.6.1: the Theme Editor is built while idle, not when it is first opened (building it on screen showed the
         page filling up piece by piece for over a second)."""
@@ -432,8 +438,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             if self._window_hidden():
                 self.root.after(800, self._prebuild_editor, gen)  # nothing to see: wait until the window is back
                 return
-            self.theme_editor = ThemeEditor(self, self.editor_frame)
-            self.editor_initialized = True
+            self._make_theme_editor()
         except Exception as e:
             log_swallowed("prebuild theme editor", e)
 
@@ -796,6 +801,11 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     def rebuild_ui(self):
         tab = self.nb.index(self.nb.select())
         self._rebuilding = True
+        if self.editor_initialized and self.theme_editor:  # keep the unsaved edits across the rebuild
+            try:
+                self._editor_snapshot = self.theme_editor.snapshot()
+            except Exception as e:  # ok: the editor opens fresh, as before
+                log_swallowed("rebuild_ui editor snapshot", e)
         cover = self._curtain()
         try:
             if cover is None:
@@ -1601,8 +1611,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         # Compare the widget, not the index: the Dashboard tab moved the Theme Editor to index 3
         if nb.nametowidget(nb.select()) is self.editor_frame:
             if not self.editor_initialized:
-                self.theme_editor = ThemeEditor(self, self.editor_frame)
-                self.editor_initialized = True
+                self._make_theme_editor()
 
     # ─── Hardware & Port ───
 

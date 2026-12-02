@@ -3,6 +3,10 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.8.9 (2026-12-02)
+----------------------
+- Fix: switching the language (or the app theme) rebuilds the window, and the Theme Editor used to lose the edits not saved yet. They now stay: widgets, selection, name box, orientation and the New theme draft.
+
 v0.3.8.8 (2026-12-02)
 ----------------------
 - Settings: the "Get PawnIO (pawnio.eu)" button stays visible when the driver is installed (it used to disappear), so the official page is always one click away.

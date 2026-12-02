@@ -112,7 +112,7 @@ class ThemeEditor:
         self._theme_name = value
         self._draft = False
 
-    def __init__(self, parent_app, canvas_frame: ttk.Frame):
+    def __init__(self, parent_app, canvas_frame: ttk.Frame, restore=None):
         self.app = parent_app
         self.canvas_frame = canvas_frame
         self.settings = parent_app.settings
@@ -131,9 +131,35 @@ class ThemeEditor:
         self.palette = self.load_palette()
 
         self.build_editor_ui()
+        if restore:  # v0.3.8.9: the window was rebuilt (language, theme): the edits made so far come back
+            self._restore(restore)
+            return
         self.load_current_theme()
         if not is_editable_theme(self.theme_name):  # a built-in theme is applied: the editor opens a new theme
             self.start_draft()
+
+    def snapshot(self) -> dict:
+        """What the editor holds, so a rebuilt window can show it again (the widget objects are kept as they are)."""
+        self._stash[(self.theme_name, self._shown)] = self.widgets
+        return {"theme_name": self.theme_name, "draft": self._draft, "named": self._named, "shown": self._shown,
+                "stash": dict(self._stash), "locked": self._locked, "doc": self._doc,
+                "pending_palette": self._pending_palette, "name": self.name_var.get(),
+                "selected": self.widgets.index(self.selected_widget) if self.selected_widget in self.widgets else None}
+
+    def _restore(self, snap: dict):
+        self.theme_name = snap["theme_name"]  # the setter clears the draft flag: set it after
+        self._draft, self._named, self._shown = snap["draft"], snap["named"], snap["shown"]
+        self._stash = dict(snap["stash"])
+        self._locked, self._doc, self._cache = snap["locked"], snap["doc"], {}
+        self._pending_palette = snap["pending_palette"]
+        self.editor_orientation.set(self._shown)
+        self.widgets = self._stash.pop((self.theme_name, self._shown), [])
+        i = snap["selected"]
+        self.selected_widget = self.widgets[i] if i is not None and i < len(self.widgets) else None
+        self.name_var.set(snap["name"])
+        self.palette = self.load_palette()
+        self.redraw_canvas()
+        self.update_properties_panel()
 
     def follow(self, theme):
         """The applied theme changed: the editor shows it if it is the user's (or the Custom Blank Canvas). A

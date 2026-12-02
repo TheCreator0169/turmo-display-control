@@ -2061,6 +2061,56 @@ class EditorFollowsOnlyEditableThemes(unittest.TestCase):
         self.assertEqual(ed.theme_name, "custom-blank-canvas")
 
 
+class EditorKeepsEditsAcrossRebuild(unittest.TestCase):
+    """v0.3.8.9: a language or theme switch rebuilds the window; the unsaved edits of the Theme Editor came back empty."""
+
+    def _editor(self):
+        ed = app.ThemeEditor.__new__(app.ThemeEditor)
+        ed._theme_name, ed._draft, ed._named, ed._shown = "mine", True, None, "portrait"
+        ed._stash, ed._locked, ed._doc, ed._cache, ed._pending_palette = {}, [{"id": "bg"}], {"k": 1}, {}, None
+        ed.widgets = [mock.Mock(id="a"), mock.Mock(id="b")]
+        ed.selected_widget = ed.widgets[1]
+        ed.name_var = mock.Mock(get=lambda: "custom-2026-12-02")
+        ed.editor_orientation = mock.Mock()
+        ed.load_palette = lambda: "palette"
+        ed.redraw_canvas = ed.update_properties_panel = mock.Mock()
+        return ed
+
+    def test_the_edits_the_draft_flag_and_the_selection_come_back(self):
+        old = self._editor()
+        old_widgets = old.widgets
+        snap = old.snapshot()
+        new = self._editor()
+        new.widgets, new._draft, new.selected_widget = [], False, None
+        new.name_var = mock.Mock()
+        new._restore(snap)
+        self.assertIs(new.widgets[0], old_widgets[0])
+        self.assertEqual(len(new.widgets), 2)
+        self.assertIs(new.selected_widget, old_widgets[1])
+        self.assertTrue(new._draft)  # the theme_name setter clears it: it must be set after
+        self.assertEqual(new._shown, "portrait")
+        new.name_var.set.assert_called_with("custom-2026-12-02")
+        new.redraw_canvas.assert_called()
+
+    def test_the_other_orientation_edits_stay_in_the_stash(self):
+        old = self._editor()
+        old._stash[("mine", "landscape")] = ["L"]
+        new = self._editor()
+        new._restore(old.snapshot())
+        self.assertEqual(new._stash, {("mine", "landscape"): ["L"]})
+
+    def test_the_app_hands_the_snapshot_to_the_next_editor_once(self):
+        obj = mock.Mock(_editor_snapshot={"x": 1}, editor_frame="frame")
+        with mock.patch.object(app, "ThemeEditor") as te:
+            app.TurmoApp._make_theme_editor(obj)
+        te.assert_called_once_with(obj, "frame", restore={"x": 1})
+        self.assertIsNone(obj._editor_snapshot)
+        self.assertTrue(obj.editor_initialized)
+        src = open(os.path.join(ROOT, "scripts", "turmo_app_enhanced.py"), encoding="utf-8").read()
+        self.assertIn("self._editor_snapshot = self.theme_editor.snapshot()", src)
+        self.assertEqual(src.count("ThemeEditor(self, self.editor_frame"), 1)
+
+
 class MonitorExitReport(unittest.TestCase):
     def test_a_worker_that_stops_by_itself_is_explained_in_the_log(self):
         with tempfile.TemporaryDirectory() as tmp:
