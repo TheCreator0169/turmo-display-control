@@ -2,7 +2,7 @@
 """Redraw the official theme pictures in previews/ from the current theme.json files (v0.2.9).
 
 The same renderer and demo readings as the GUI's Live Preview. The Gallery shows these pictures, and
-`TURMO-Monitor --once` sends them to the LCD. The old pictures are kept in previews/old.
+`TURMO-Monitor --once` sends them to the LCD.
 
 Run:  .venv-win\\Scripts\\python.exe scripts\\make_previews.py
 """

@@ -371,6 +371,22 @@ class NewThemeAndImport(unittest.TestCase):
         self.assertEqual(ed.app.toast.call_args.args[1], "error")
 
 
+class HelperSource(unittest.TestCase):
+    """The admin helper is copied from a folder and then runs as admin: only Program Files may be that folder."""
+
+    def test_only_program_files_is_trusted(self):
+        pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+        trusted = app.TurmoApp.helper_source_trusted
+        self.assertTrue(trusted(os.path.join(pf, "TURMO Display Control", "TURMO-CpuTempHelper")))
+        self.assertFalse(trusted(os.path.join(os.path.expanduser("~"), "Downloads", "TURMO", "TURMO-CpuTempHelper")))
+        self.assertFalse(trusted(pf + "-evil"))  # a sibling that only starts with the same letters
+        self.assertFalse(trusted(os.path.join(pf, "..", "Users", "Public")))  # .. out of Program Files
+
+    def test_the_elevated_script_checks_the_source_too(self):
+        script = app.TurmoApp._helper_admin_script("install", r"C:\Users\x\h", "u")
+        self.assertIn("source not under Program Files", script)
+
+
 class PsutilReadings(unittest.TestCase):
     def test_one_cpu_read_per_tick_is_shared(self):
         import types

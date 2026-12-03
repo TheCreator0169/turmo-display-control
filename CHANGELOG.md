@@ -3,6 +3,12 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.4 (2026-12-03)
+----------------------
+- Fix: the CPU temperature helper is installed only from the Program Files folder (it runs as administrator at every logon, so it is never copied from a folder the user can write to). From a portable copy, the button now says so instead of installing.
+- Fix: two Monitors started at the same time on a leftover lock file could both think they hold it. A leftover lock is now taken over by one process at a time, and a lock whose process id was reused by another program (any other python.exe) counts as leftover.
+- The CPU temperature button and card no longer mention the UAC prompt.
+- Removed an unused script (cpu_temp_daemon.py).
 v0.3.9.3 (2026-12-03)
 ----------------------
 - Export JSON now makes a .zip with the theme and the pictures it uses (backgrounds, picture boxes); Import JSON reads that .zip, or a plain .json as before. A theme with pictures can be shared as one file. The pictures are checked when imported (only real pictures, saved again as new PNGs) and go into the current theme's folder, so save the theme first.

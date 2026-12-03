@@ -1466,10 +1466,10 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self.app_theme_tiles[key] = tile
 
         # CPU temperature helper
-        inner = card("CPU temperature", tr("CPU temperature"), tr("Helper that reads the CPU sensor (one UAC prompt at install)."))
+        inner = card("CPU temperature", tr("CPU temperature"), tr("Helper that reads the CPU sensor."))
         self.helper_status = tk.StringVar(value=tr("Helper: not installed"))
         control = row(inner, tr("Temperature helper"), "", desc_var=self.helper_status)
-        self.helper_btn = make_button(control, tr("Enable CPU temperature (one-time UAC)"), self.toggle_cpu_temp_helper,
+        self.helper_btn = make_button(control, tr("Enable CPU temperature"), self.toggle_cpu_temp_helper,
                                       (self.ui_font, 10), variant="primary", backdrop=bg2)
         self.helper_btn.pack()
         self.pawnio_status = tk.StringVar()
@@ -1961,7 +1961,15 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self.helper_btn.config(text=tr("Disable CPU temperature"))
         except Exception:
             self.helper_status.set(tr("Helper: not running"))
-            self.helper_btn.config(text=tr("Enable CPU temperature (one-time UAC)"))
+            self.helper_btn.config(text=tr("Enable CPU temperature"))
+
+    @staticmethod
+    def helper_source_trusted(src):
+        """True when `src` is under %ProgramFiles% (admin-only). The helper is copied there as admin and then runs as admin at
+        every logon, so a folder the user can write to (portable copy, dist) must never be its source."""
+        roots = [os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)")]
+        src = os.path.normcase(os.path.realpath(src))
+        return any(r and src.startswith(os.path.normcase(os.path.realpath(r)).rstrip("\\") + os.sep) for r in roots)
 
     @staticmethod
     def _helper_admin_script(action, src, user):
@@ -1977,6 +1985,8 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             "$dst = Join-Path $env:ProgramFiles 'TURMO\\CpuTempHelper'\n"
             "try {\n"
             "  if ($action -eq 'install') {\n"
+            "    $full = [IO.Path]::GetFullPath($src).TrimEnd('\\') + '\\'\n"
+            "    if (-not $full.StartsWith($env:ProgramFiles.TrimEnd('\\') + '\\', [StringComparison]::OrdinalIgnoreCase)) { throw \"source not under Program Files: $src\" }\n"
             "    New-Item -ItemType Directory -Force -Path $dst | Out-Null\n"
             "    robocopy $src $dst /MIR /NJH /NJS /NFL /NDL | Out-Null\n"
             "    if ($LASTEXITCODE -ge 8) { throw \"robocopy failed: $LASTEXITCODE\" }\n"
@@ -2032,6 +2042,9 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
                     if os.path.isfile(os.path.join(d, "TURMO-CpuTempHelper.exe"))), None)
         if src is None:
             self.show_error(tr("Helper not found"), tr("TURMO-CpuTempHelper folder not found next to the app."))
+            return
+        if not self.helper_source_trusted(src):
+            self.show_error(tr("Helper not installed"), tr("The CPU temperature helper installs only from Program Files. Install TURMO with its Setup first."))
             return
         self._helper_run("install", src)
 

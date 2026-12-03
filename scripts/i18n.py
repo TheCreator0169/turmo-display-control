@@ -173,8 +173,8 @@ TABLE = {
     "Duplicate widget": ("Dupliquer le widget", "Duplicar widget"),
     "Edit in full window": ("Modifier dans la fenêtre complète", "Editar na janela completa"),
     "Empty means automatic detection.": ("Vide : détection automatique.", "Vazio: detecção automática."),
-    "Enable CPU temperature (one-time UAC)": (
-        "Activer la température CPU (un seul UAC)", "Ativar temperatura da CPU (um UAC único)"),
+    "Enable CPU temperature": (
+        "Activer la température CPU", "Ativar temperatura da CPU"),
     "Error": ("Erreur", "Erro"),
     "Export logs": ("Exporter les journaux", "Exportar registros"),
     "Export or import all settings.": ("Exporter ou importer tous les réglages.", "Exportar ou importar todas as configurações."),
@@ -203,9 +203,13 @@ TABLE = {
     "Hardware": ("Matériel", "Hardware"),
     "Helper not changed": ("Assistant inchangé", "Assistente não alterado"),
     "Helper not found": ("Assistant introuvable", "Assistente não encontrado"),
-    "Helper that reads the CPU sensor (one UAC prompt at install).": (
-        "Assistant qui lit le capteur du CPU (une demande UAC à l'installation).",
-        "Assistente que lê o sensor da CPU (um pedido de UAC na instalação)."),
+    "Helper not installed": ("Assistant non installé", "Assistente não instalado"),  # wording approved by the user 2026-12-03
+    "The CPU temperature helper installs only from Program Files. Install TURMO with its Setup first.": (
+        "L'assistant de température CPU ne s'installe que depuis Program Files. Installez d'abord TURMO avec son Setup.",
+        "O assistente de temperatura da CPU só é instalado a partir de Program Files. Instale primeiro o TURMO com o Setup."),  # wording approved by the user 2026-12-03
+    "Helper that reads the CPU sensor.": (
+        "Assistant qui lit le capteur du CPU.",
+        "Assistente que lê o sensor da CPU."),
     "Hex colour": ("Couleur hexadécimale", "Cor hexadecimal"),
     "History points": ("Points d'historique", "Pontos de histórico"),
     "How values are written on the display.": ("Comment les valeurs s'écrivent sur l'écran.", "Como os valores são escritos na tela."),

@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -1006,72 +1007,85 @@ def _stop_request_path() -> Path:
     return _lock_path().parent / "stop_monitor.request"
 
 
+def _write_pid_exclusive(p: Path) -> None:
+    fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)  # atomic: fails if the file exists
+    with os.fdopen(fd, 'w') as f:
+        f.write(str(os.getpid()))
+
+
+def _lock_holder_alive(pid: int) -> bool:
+    """Is `pid` a running Monitor? On Windows the name is checked too, so a reused PID is a stale lock."""
+    try:
+        import psutil
+    except ImportError:
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    if not psutil.pid_exists(pid):
+        return False
+    if sys.platform != "win32":
+        return True
+    try:
+        # A Monitor is TURMO-Monitor.exe when frozen, or python.exe running turmo_runtime from source (not any python).
+        proc = psutil.Process(pid)
+        name = proc.name().lower()
+        return "turmo-monitor" in name or ("python" in name and any("turmo_runtime" in a for a in proc.cmdline()))
+    except (psutil.NoSuchProcess, psutil.AccessDenied):
+        return False
+
+
+@contextlib.contextmanager
+def _takeover_guard():
+    """Only one process at a time may replace a stale lock, or two Monitors can both delete the lock the other just made.
+    A named Windows mutex (the system frees it if its owner dies). shortcut: no guard off Windows, the app is Windows-only."""
+    handle = None
+    if sys.platform == "win32":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        k32.ReleaseMutex.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = k32.CreateMutexW(None, 0, r"Local\TURMO-monitor-lock-takeover")
+        if handle:
+            k32.WaitForSingleObject(handle, 5000)
+    try:
+        yield
+    finally:
+        if handle:
+            k32.ReleaseMutex(handle)
+            k32.CloseHandle(handle)
+
+
 def _acquire_lock() -> bool:
     """Return True if we hold the single-instance lock, False if another monitor runs.
-    Uses atomic file creation (O_EXCL) on Windows and fcntl on Unix for race-free locking.
-    On Windows, validates PID + executable path + creation time to avoid PID reuse mistakes.
-    """
+    The lock is created atomically (O_EXCL). A leftover lock is replaced under `_takeover_guard`, after checking that its
+    PID is no live Monitor."""
     p = _lock_path()
     try:
-        # Atomic create - fails if file exists (O_EXCL)
-        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        with os.fdopen(fd, 'w') as f:
-            f.write(str(os.getpid()))
+        _write_pid_exclusive(p)
         return True
     except FileExistsError:
-        # Lock file exists - check if we already hold it or if stale
-        try:
-            content = p.read_text().strip()
-            pid = int(content or "0")
-            if pid == os.getpid():
-                # We already hold the lock
-                return True
-            alive = False
-            try:
-                import psutil
-                alive = psutil.pid_exists(pid)
-                # Ponytail: on Windows, verify executable path + creation time to prevent PID reuse false positives
-                if alive and sys.platform == "win32":
-                    try:
-                        proc = psutil.Process(pid)
-                        # A Monitor is python.exe from source, or TURMO-Monitor.exe when frozen;
-                        # anything else with a reused PID is a stale lock.
-                        name = proc.name().lower()
-                        if "python" in name or "turmo-monitor" in name:
-                            alive = True
-                        else:
-                            alive = False
-                    except (psutil.NoSuchProcess, psutil.AccessDenied):
-                        alive = False
-            except ImportError:
-                # Fallback for Unix
-                try:
-                    os.kill(pid, 0)
-                    alive = True
-                except OSError:
-                    alive = False
-            if alive:
-                # Another process holds the lock
-                return False
-            # Stale lock - replace atomically
-            p.unlink(missing_ok=True)
-            fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            with os.fdopen(fd, 'w') as f:
-                f.write(str(os.getpid()))
-            return True
-        except Exception:
-            # If lock file is corrupted, try to clear and reacquire
-            try:
-                p.unlink(missing_ok=True)
-                fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                with os.fdopen(fd, 'w') as f:
-                    f.write(str(os.getpid()))
-                return True
-            except Exception:
-                return False
+        pass
     except Exception:
-        # If locking fails (e.g. read-only FS), proceed anyway rather than block monitoring.
-        return True
+        return True  # locking fails (read-only folder): run anyway rather than block monitoring
+    with _takeover_guard():
+        try:
+            pid = int(p.read_text().strip() or "0")
+        except (OSError, ValueError):
+            pid = 0  # gone or damaged: stale
+        if pid == os.getpid():
+            return True
+        if pid and _lock_holder_alive(pid):
+            return False
+        try:
+            p.unlink(missing_ok=True)
+            _write_pid_exclusive(p)
+            return True
+        except OSError:
+            return False
 
 
 def _release_lock() -> None:
