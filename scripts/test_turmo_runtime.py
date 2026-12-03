@@ -121,8 +121,56 @@ with patch("turmo_runtime.serial.Serial", return_value=mock_ser):
               f"{ser_factory.call_args}")
 
 # ── 6. draw_test_pattern() produces correct image ──────────────────────────────
+# Moved here from turmo_runtime.py (only this test used it).
+from PIL import Image, ImageDraw, ImageFont
+
+
+def draw_test_pattern(path: str = "previews/test-pattern-v2.png") -> Image.Image:
+    """High-quality landscape test pattern: gradients, shapes, color bars, text."""
+    W, H = 480, 320  # landscape, the size the test checks
+    img = Image.new("RGB", (W, H), color=(10, 10, 18))
+    draw = ImageDraw.Draw(img)
+
+    # Subtle gradient background
+    for y in range(H):
+        brightness = int(10 + 15 * y / H)
+        draw.line([(0, y), (W, y)], fill=(brightness, brightness + 2, brightness + 8))
+
+    # Color calibration bars (bottom portion)
+    colors = [
+        (255, 0, 0), (0, 255, 0), (0, 0, 255),
+        (255, 255, 0), (255, 0, 255), (0, 255, 255),
+        (255, 255, 255), (0, 0, 0),
+    ]
+    bar_h = H // (len(colors) + 2)
+    for i, c in enumerate(colors):
+        draw.rectangle([0, (i + 1) * bar_h, W, (i + 2) * bar_h], fill=c)
+
+    # Sharp geometric shapes (top-left area)
+    cx, cy = W // 2 - 80, 60
+    draw.polygon([(cx, cy - 40), (cx - 35, cy + 30), (cx + 35, cy + 30)], fill=(255, 100, 0))
+    draw.ellipse([cx + 50, cy - 30, cx + 110, cy + 30], outline=(0, 255, 255), width=2)
+    draw.rectangle([cx - 50, cy - 30, cx - 10, cy + 10], outline=(255, 255, 0), width=2)
+
+    # Text
+    try:
+        font_big = ImageFont.truetype("arial.ttf", 34)
+        font_med = ImageFont.truetype("arial.ttf", 16)
+        font_small = ImageFont.truetype("arial.ttf", 11)
+    except OSError:
+        font_big = ImageFont.load_default()
+        font_med = font_big
+        font_small = font_big
+    draw.text((W // 2, H - 60), "TURMO DISPLAY TEST", fill=(255, 255, 255), font=font_big, anchor="mm")
+    draw.text((W // 2, H - 35), "VID:PID 1A86:5722 · COM4", fill=(200, 200, 200), font=font_med, anchor="mm")
+    draw.text((W // 2, H - 15), "480×320 Landscape · RGB565 LE", fill=(150, 150, 150), font=font_small, anchor="mm")
+
+    img.save(path)
+    return img
+
+
 print("== 6. draw_test_pattern() ==")
-img = rt.draw_test_pattern(str(ROOT / "previews" / "test-pattern-v2.png"))
+img = draw_test_pattern(str(ROOT / "previews" / "test-pattern-v2.png"))
 check("480x320", img.size == (480, 320), f"got {img.size}")
 check("RGB mode", img.mode == "RGB", f"got {img.mode}")
 check("file written", (ROOT / "previews" / "test-pattern-v2.png").exists())

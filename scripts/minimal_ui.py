@@ -70,6 +70,8 @@ class MinimalView(tk.Frame):
             frame.pack_forget()
         self.pages[key].pack(fill=tk.BOTH, expand=True)
         self.page.set(key)
+        if key == "themes":
+            self.refresh_themes()
 
     def _card(self, parent, grow=False, top=0):
         card = RoundedCard(parent, PALETTE["bg2"], PALETTE["line"], PALETTE["bg0"], radius=14)
@@ -160,13 +162,24 @@ class MinimalView(tk.Frame):
         self.theme_tiles = {}
         current = self.app.theme_var.get()
         names = [s for s in self.app.get_available_themes() if s != "minimal"]  # "minimal" is only an alias
+        self._tile_names = names
         for slug in sorted(names, key=is_custom_theme):  # official themes first, the user's last (stable sort)
             tile = ChoiceTile(self._theme_host, slug, slug == current, lambda s=slug: self._pick_theme(s),
                               PALETTE["bg0"], (self.app.ui_semibold, 10), swatches=self.app.theme_swatches(slug))
             tile.pack(fill=tk.X, pady=(0, 6))
             self.theme_tiles[slug] = tile
 
+    def refresh_themes(self):
+        """Draw the tiles again when the list of themes changed: the Gallery and the Theme Editor run in the full
+        window, so the tiles here are stale after a create, duplicate, delete or import. Only the names are compared."""
+        names = [s for s in self.app.get_available_themes() if s != "minimal"]
+        if names != self._tile_names:
+            self._build_theme_tiles()
+
     def _pick_theme(self, slug):
+        if slug not in self.app.get_available_themes():  # deleted after its tile was drawn: draw the list again
+            self._build_theme_tiles()
+            return
         self.app.theme_var.set(slug)
         self.app.on_theme_change()
 
@@ -244,6 +257,7 @@ class MinimalView(tk.Frame):
                             state=tk.DISABLED, cursor="arrow", padx=8, pady=6)
         make_button(card.inner, tr("Open full diagnostics"), self._full_diagnostics, self.font, variant="ghost",
                     backdrop=bg2, small=True).pack(side=tk.BOTTOM, anchor="w", padx=(3, 14), pady=(4, 10))  # text under the title
+        self._log_key = None
         self._log.pack(fill=tk.BOTH, expand=True, padx=14)
         self._log.tag_config("err", foreground=PALETTE["crit"])
         self._log.tag_config("warn", foreground=PALETTE["warn"])
@@ -288,6 +302,8 @@ class MinimalView(tk.Frame):
         readings = self._readings()
         for key, label in self.extra.items():
             label.config(text=metric_text(readings, key, sensor_format(key), app.temp_unit()))
+        if self.pages["themes"].winfo_ismapped():
+            self.refresh_themes()  # the Themes page is shown again after a change made in the full window
         if self.pages["more"].winfo_ismapped():
             self._refresh_log()
 
@@ -301,6 +317,10 @@ class MinimalView(tk.Frame):
         return readings
 
     def _refresh_log(self):
+        stamp = self.app._log_stamp()
+        if stamp is not None and stamp == self._log_key:
+            return  # the log has not changed since the last rebuild
+        self._log_key = stamp
         lines = self.app.recent_log_entries(LOG_LINES)
         self._log.config(state=tk.NORMAL)
         self._log.delete("1.0", tk.END)

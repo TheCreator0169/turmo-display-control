@@ -257,9 +257,6 @@ TABLE = {
     "Reconnecting…": ("Reconnexion…", "Reconectando…"),
     "Connecting…": ("Connexion…", "A ligar…"),
     "Welcome to TURMO": ("Bienvenue dans TURMO", "Bem-vindo ao TURMO"),
-    "Three quick checks. You can change all of this later in Settings.": (
-        "Trois vérifications rapides. Vous pouvez tout changer plus tard dans les réglages.",
-        "Três verificações rápidas. Pode alterar tudo mais tarde nas definições."),
     "Look": ("Apparence", "Aspeto"),
     "Enable (one-time admin prompt)": ("Activer (une demande administrateur)", "Ativar (um pedido de administrador)"),
     "Enabled": ("Activé", "Ativado"),
@@ -348,8 +345,6 @@ TABLE = {
     "Stopped": ("Arrêté", "Parado"),
     "THEME NAME": ("NOM DU THÈME", "NOME DO TEMA"),
     "TURMO device not found": ("Appareil TURMO introuvable", "Dispositivo TURMO não encontrado"),
-    "TURMO device not found on any COM port": (
-        "Appareil TURMO introuvable sur les ports COM", "Dispositivo TURMO não encontrado em nenhuma porta COM"),
     "TURMO port": ("Port TURMO", "Porta TURMO"),
     "TURMO-CpuTempHelper folder not found next to the app.": (
         "Dossier TURMO-CpuTempHelper introuvable à côté de l'application.",
@@ -419,7 +414,6 @@ TABLE = {
     "Widget": ("Widget", "Widget"),
     "Center": ("Centré", "Centralizado"),
     "Right": ("Droite", "Direita"),
-    "Left": ("Gauche", "Esquerda"),
     "middle": ("milieu", "meio"),
     "right edge": ("bord droit", "borda direita"),
     "Width (px)": ("Largeur (px)", "Largura (px)"),

@@ -129,7 +129,7 @@ def format_rate(value):
     the unit grows with the number, so 15793 B/s reads 15.4 KB/s."""
     value = max(float(value), 0.0)
     for unit in ("B/s", "KB/s", "MB/s", "GB/s"):
-        if value < 1024 or unit == "GB/s":
+        if round(value) < 1024 or unit == "GB/s":  # switch once the shown number reaches 1024
             return f"{value:.0f} {unit}" if unit == "B/s" or value >= 100 else f"{value:.1f} {unit}"
         value /= 1024
 
@@ -200,10 +200,7 @@ SEMIBOLD_FONTS = ("Segoe UI Semibold", "Segoe UI Variable Display", "Segoe UI")
 
 def pick_family(available, preferred, fallback="TkDefaultFont"):
     """First preferred family that is installed; the Tk default otherwise."""
-    for name in preferred:
-        if name in available:
-            return name
-    return fallback
+    return next((name for name in preferred if name in available), fallback)
 
 
 # Gallery categories: folder name -> category (the eight official themes).
@@ -280,10 +277,7 @@ def pick_topmost(boxes, x, y, pad=3):
 def order_themes(slugs, saved=None):
     """The gallery order: the names in `saved` first, in that order, then the others alphabetically."""
     have = set(slugs)
-    first = []
-    for slug in saved or []:
-        if slug in have and slug not in first:
-            first.append(slug)
+    first = list(dict.fromkeys(slug for slug in saved or [] if slug in have))
     return first + sorted(have.difference(first))
 
 

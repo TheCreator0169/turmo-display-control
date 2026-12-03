@@ -413,12 +413,9 @@ class GalleryPage:
             side=tk.RIGHT, padx=(0, 8))
         modal.show()
 
-    def show_info(self, title, text, modal=False):
-        """A short notice: a toast, or an in-app dialog when `modal` (long text)."""
-        if modal:
-            self.alert(title, text)
-        else:
-            self.toast(text)
+    def show_info(self, title, text):
+        """A short notice: a toast."""
+        self.toast(text)
 
     def show_warning(self, title, text):
         self.alert(title, text)
@@ -464,9 +461,17 @@ class GalleryPage:
                 (previews / f"{n}.png" for n in names if (previews / f"{n}.png").is_file()), None)
             if path is None:
                 return None
-            im = Image.open(path).convert("RGB")
-            im.thumbnail(size)
-            photo = ImageTk.PhotoImage(im)
+            # the decoded picture is kept per (file, size) and read again only when the file changes (mtime, size)
+            cache = self.__dict__.setdefault("_thumb_cache", {})
+            st = path.stat()
+            hit = cache.get((str(path), size))
+            if hit is None or hit[0] != (st.st_mtime_ns, st.st_size):
+                if len(cache) > 128:  # room sizes change on resize: keep the cache small
+                    cache.clear()
+                im = Image.open(path).convert("RGB")
+                im.thumbnail(size)
+                hit = cache[(str(path), size)] = ((st.st_mtime_ns, st.st_size), im)
+            photo = ImageTk.PhotoImage(hit[1])
             if keep:
                 self._gallery_images.append(photo)  # keep a reference or Tk drops the picture
             return photo

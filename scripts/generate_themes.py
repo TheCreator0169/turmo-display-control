@@ -30,15 +30,14 @@ def palette(**kw):
     return p
 
 
-def theme(name, author, description, pal, font, style, widgets, display=None):
-    d = display or {"model": "turing-3.5", "orientation": "landscape", "width": W, "height": H}
+def theme(name, author, description, pal, font, style, widgets):
     base = {
         "format": "libre-panel-theme/1",
         "name": name,
         "author": author,
         "license": "CC0-1.0",
         "description": description,
-        "display": d,
+        "display": {"model": "turing-3.5", "orientation": "landscape", "width": W, "height": H},
         "palette": pal,
         "font": font,
         "background": {"color": "@bg2", "image": None},
@@ -69,144 +68,6 @@ def rw(type_, id_, **kw):
     w = {"type": type_, "id": id_}
     w.update(kw)
     return w
-
-
-def ring_metric(cid, sx, x, y, size, label, color, font="builtin:Barlow-Bold",
-                icon=None, value_fmt="{value:.0f}%"):
-    """A gauge ring + centered value + label, inside a card.
-
-    Layout (card is (x-8, y-8, size+16, size+34)):
-      - ring centered in card
-      - value centered inside the ring
-      - label centered below the ring (no icon overlap)
-      - small icon in the card's top-right corner (fixed position, never overlaps text)
-    """
-    cx = x + size // 2
-    ws = [
-        rw("rect", f"{cid}-card", x=x - 8, y=y - 8, w=size + 16, h=size + 34,
-           color="@card", radius=12, outline="@edge", locked=True),
-        rw("gauge", f"{cid}-ring", x=x, y=y, w=size, h=size, sensor=sx,
-           thickness=10, color=color, background="@track", ticks=0,
-           glow=0.5, glow_radius=6, smooth=True,
-           color_rules=[{"above": 90, "color": "@crit"}]),
-        rw("metric", f"{cid}-value", x=cx - 40, y=y + size // 2 - 16, w=80, h=32,
-           sensor=sx, format=value_fmt, font_size=26, color="@text",
-           align="center", font=font, tabular=True, smooth=True),
-        rw("text", f"{cid}-label", x=cx - 40, y=y + size + 4, w=80, h=16,
-           text=label, font_size=11, color="@muted", align="center",
-           letter_spacing=2.4),
-    ]
-    if icon:
-        # icon in the card's top-right corner: fixed, no overlap with label/value
-        ws.append(rw("icon", f"{cid}-icon", x=x + size - 12, y=y - 4, icon=icon,
-                     size=14, color=color, stroke=2))
-    return ws
-
-
-def net_updown(x, y, w=140):
-    """DOWN/UP rates: small label left, value left-aligned at a fixed x.
-
-    The metric widget ignores w/h, so align=right has no box to align against
-    (text renders at its natural position) — always left-align the value.
-    Each row is a clean 2-column layout: label (left) + value (fixed offset).
-    """
-    return [
-        rw("text", "net-down-label", x=x, y=y, w=44, h=18, text="DOWN",
-           font_size=9, color="@muted", align="left", letter_spacing=1.6),
-        rw("metric", "net-down", x=x + 46, y=y, sensor="net.down",
-           format="{value:rate} {value:rate_unit}", font_size=13, color="@green",
-           align="left", font="builtin:Barlow-SemiBold", tabular=True,
-           smooth=True),
-        rw("text", "net-up-label", x=x, y=y + 22, w=44, h=18, text="UP",
-           font_size=9, color="@muted", align="left", letter_spacing=1.6),
-        rw("metric", "net-up", x=x + 46, y=y + 22, sensor="net.up",
-           format="{value:rate} {value:rate_unit}", font_size=13, color="@pink",
-           align="left", font="builtin:Barlow-SemiBold", tabular=True,
-           smooth=True),
-    ]
-
-
-def history_graph(y=250, h=48, x=12, w=456, sensor="cpu.load"):
-    """Compact CPU history strip: thin line, subtle fill, low glow."""
-    return rw("graph", "history", x=x, y=y, w=w, h=h, sensor=sensor,
-              history=120, min=0, max=100, color="@accent", fill=True,
-              fill_fade=True, smooth=True, line_width=1, grid=1,
-              grid_color="@line", glow=0.25, glow_radius=4, fill_alpha=0.22)
-
-
-def header_clock():
-    return [
-        rw("clock", "clock", x=14, y=2, format="%H:%M", font_size=34,
-           color="@text", font="builtin:Barlow-Bold", glow=0.2),
-        rw("clock", "date", x=16, y=42, format="%a %d %b", font_size=12,
-           color="@muted", tabular=False),
-    ]
-
-
-# --- dashboard skeleton shared by several themes ----------------------------
-
-def dashboard(pal, font, style, accent_hex, net_color="#00ff9d", mono=False,
-              show_temps=True, title="TURMO"):
-    """Full 480x320 hardware dashboard: header (clock+net+disk), 3 rings, temps, graph.
-
-    Layout (landscape 480x320):
-      header  y=0..76   clock (left) | title (center) | net/down/up + disk (right)
-      cards   y=84..236 three 118px rings (CPU/GPU/RAM)
-      temps   y=240..258 label LEFT + value at fixed offset (never overlap)
-      graph   y=264..312 compact CPU history strip
-    """
-    mono_font = "builtin:JetBrainsMono-Bold" if mono else "builtin:Barlow-Bold"
-    widgets = [
-        rw("rect", "backdrop", x=0, y=0, w=W, h=H, color="@bg2", color2="@bg",
-           locked=True),
-        rw("clock", "clock", x=14, y=4, format="%H:%M", font_size=32,
-           color="@text", font="builtin:Barlow-Bold", glow=0.2),
-        rw("clock", "date", x=16, y=40, format="%a %d %b", font_size=12,
-           color="@muted", tabular=False),
-        rw("text", "title", x=210, y=16, w=120, h=16, text=title, font_size=11,
-           color="@dim", align="left", letter_spacing=3.0),
-    ]
-    # right header: net down/up + disk bar
-    widgets += net_updown(342, 10, w=138)
-    widgets += [
-        rw("text", "disk-label", x=342, y=54, w=44, h=14, text="DISK",
-           font_size=9, color="@muted", align="left", letter_spacing=1.6),
-        rw("bar", "disk-bar", x=388, y=56, w=80, h=6, sensor="disk.load",
-           color="@green", background="@track", radius=1, segments=16,
-           segment_gap=2, glow=0.4, glow_radius=5,
-           color_rules=[{"above": 90, "color": "@crit"}]),
-    ]
-    # 3 rings across, y=84, each 118x118
-    widgets += ring_metric("cpu", "cpu.load", 14, 84, 118, "CPU", "@accent",
-                           icon="cpu")
-    widgets += ring_metric("gpu", "gpu.load", 176, 84, 118, "GPU", net_color,
-                           icon="gpu")
-    widgets += ring_metric("mem", "mem.load", 338, 84, 118, "RAM", "@violet",
-                           icon="ram")
-    # temps row under rings: label LEFT (muted) + value at fixed offset (bold).
-    # NEVER place the label and value at the same x/y — that overlaps and is
-    # the exact "corrupted lower text" bug. Label at card-left, value offset right.
-    if show_temps:
-        widgets += [
-            rw("text", "cpu-temp-label", x=14, y=244, w=44, h=16, text="CPU",
-               font_size=9, color="@muted", align="left", letter_spacing=1.6),
-            rw("metric", "cpu-temp", x=56, y=242, sensor="cpu.temp",
-               format="{value:.0f}°", font_size=15, color="@warn",
-               font=mono_font, tabular=True, smooth=True),
-            rw("text", "gpu-temp-label", x=176, y=244, w=44, h=16, text="GPU",
-               font_size=9, color="@muted", align="left", letter_spacing=1.6),
-            rw("metric", "gpu-temp", x=218, y=242, sensor="gpu.temp",
-               format="{value:.0f}°", font_size=15, color="@warn",
-               font=mono_font, tabular=True, smooth=True),
-            rw("text", "mem-used-label", x=338, y=244, w=44, h=16, text="USED",
-               font_size=9, color="@muted", align="left", letter_spacing=1.6),
-            rw("metric", "mem-used", x=380, y=242, sensor="mem.used",
-               format="{value:.1f} GB", font_size=15, color="@violet",
-               font=mono_font, tabular=True, smooth=True),
-        ]
-    # bottom graph
-    widgets.append(history_graph(y=264, h=48))
-    return widgets
 
 
 THEMES = [
@@ -694,10 +555,7 @@ def main():
     os.makedirs(THEMES_DIR)
     made = []
     for t in THEMES:
-        widgets = dashboard(t["pal"], t["font"], t["style"], t["pal"]["accent"],
-                            mono=t.get("mono", False), title=t["title"])
-        th = theme(t["name"], t["author"], t["desc"], t["pal"], t["font"],
-                   t["style"], widgets)
+        th = theme(t["name"], t["author"], t["desc"], t["pal"], t["font"], t["style"], [])  # emit() sets the widgets
         made.append(emit(th, t["slug"]))
         layout = layout_for(t["slug"])
         made.append(emit(th, t["slug"], portrait_variant=True, layout=layout))

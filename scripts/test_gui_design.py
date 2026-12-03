@@ -350,7 +350,8 @@ class SensorList(unittest.TestCase):
         self.assertEqual(label.text, "40% 50°")
 
     def test_rate_unit_follows_the_size(self):
-        for value, text in ((0, "0 B/s"), (999, "999 B/s"), (1023, "1023 B/s"), (1024, "1.0 KB/s"), (15793, "15.4 KB/s"),
+        for value, text in ((0, "0 B/s"), (999, "999 B/s"), (1023, "1023 B/s"), (1023.7, "1.0 KB/s"), (1024, "1.0 KB/s"),
+                            (1048550, "1.0 MB/s"), (15793, "15.4 KB/s"),
                             (250_000, "244 KB/s"), (2_500_000, "2.4 MB/s"), (3 * 1024 ** 3, "3.0 GB/s"), (-5, "0 B/s")):
             self.assertEqual(gd.format_rate(value), text)
         self.assertEqual(gd.metric_text({"net.down": 15793}, "net.down", gd.SENSOR_FORMATS["net.down"]), "15.4 KB/s")

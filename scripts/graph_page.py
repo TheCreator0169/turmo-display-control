@@ -104,7 +104,7 @@ class GraphPage:
         self.graph_configs = []
         theme_path = theme_paths.folder(DATA_ROOT / "themes", self.settings.theme) / "theme.json"
         if theme_path.exists():
-            with open(theme_path) as f:
+            with open(theme_path, encoding="utf-8") as f:
                 data = json.load(f)
             for w in data.get("widgets", []):
                 if w.get("type") == "graph":
@@ -226,7 +226,7 @@ class GraphPage:
             self.show_error(tr("Error"), tr("Theme file not found"))
             return
 
-        with open(theme_path) as f:
+        with open(theme_path, encoding="utf-8") as f:
             data = json.load(f)
 
         # Remove existing graph widgets
@@ -262,17 +262,10 @@ class GraphPage:
         import shutil
         shutil.copy2(theme_path, backup_path)
 
-        with open(theme_path, "w") as f:
+        with open(theme_path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
 
         self.show_info(tr("Saved"), f"Graph configs saved to theme\nBackup: {backup_path}")
         if self.editor_initialized and self.theme_editor:
             self.theme_editor.follow(self.settings.theme)
 
-    def open_graph_config(self):
-        """Switch to Graph Config tab."""
-        # Find the Graph Config tab index (0=Monitor, 1=Preview, 2=Theme Editor, 3=Settings, 4=Graph Config, 5=About)
-        for i in range(self.nb.index('end')):
-            if self.nb.tab(i, 'text') == 'Graph Config':
-                self.nb.select(i)
-                break

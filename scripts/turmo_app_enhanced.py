@@ -8,21 +8,13 @@ Windows startup, visual theme editor, graph customization, installer-ready.
 import sys
 import os
 import json
-import re
-import unicodedata
-import shutil
 import threading
 import subprocess
 import time
 import tkinter as tk
 from tkinter import ttk, filedialog
 from pathlib import Path
-from typing import Optional, Dict, Any, List
-from dataclasses import dataclass
-from copy import deepcopy
-import traceback
-from datetime import datetime
-import sys
+from typing import Optional
 
 # Runtime logging - must be early
 # Run as `python scripts\turmo_app_enhanced.py`, sys.path holds scripts\ but not the project
@@ -208,7 +200,6 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         _splash_step("settings")
         self.monitor_process: Optional[subprocess.Popen] = None
         self._ignored_pids: set = set()  # Monitor PIDs this window just stopped; forgotten once gone
-        self.preview_thread: Optional[threading.Thread] = None
         self.preview_running = False
         self._pynvml_init = False
         self.tray_icon: Optional[pystray.Icon] = None
@@ -242,9 +233,6 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         self.root.after(1000, self._refresh_dashboard)
         self.root.bind("<Map>", self._on_window_shown, add="+")  # restored from the taskbar or the tray
 
-        # Style for danger button
-        style = ttk.Style()
-        style.configure("Danger.TButton", foreground="red")
         log_startup(self._startup_log, "INIT", "TurmoApp.__init__ completed successfully")
 
     def _apply_dark_style(self):
@@ -256,38 +244,15 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         st = ttk.Style(self.root)
         st.theme_use("clam")
         bg0, bg1, bg2, bg3 = PALETTE["bg0"], PALETTE["bg1"], PALETTE["bg2"], PALETTE["bg3"]
-        line, text, muted, dim = PALETTE["line"], PALETTE["text"], PALETTE["muted"], PALETTE["dim"]
+        line, text, muted = PALETTE["line"], PALETTE["text"], PALETTE["muted"]
         cyan = PALETTE["cyan"]
         self.root.configure(bg=bg0)
         st.configure(".", background=bg0, foreground=text, fieldbackground=bg2, bordercolor=line,
                      lightcolor=bg2, darkcolor=bg2, troughcolor=bg2, selectbackground=cyan,
                      selectforeground=bg0, insertcolor=text, font=(self.ui_font, 10))
-        st.configure("TFrame", background=bg0)
-        st.configure("TLabel", background=bg0, foreground=text)
-        st.configure("TLabelframe", background=bg0, bordercolor=line)
-        st.configure("TLabelframe.Label", background=bg0, foreground=muted)
-        st.configure("TButton", background=bg2, foreground=text, bordercolor=line, padding=(12, 6))
-        st.map("TButton", background=[("active", bg3), ("disabled", bg1)],
-               foreground=[("disabled", dim)])
-        st.configure("Danger.TButton", background=bg2, foreground=PALETTE["crit"])
-        st.map("Danger.TButton", background=[("active", bg3), ("disabled", bg1)],
-               foreground=[("disabled", dim)])
-        st.configure("TEntry", fieldbackground=bg2, foreground=text)
-        st.configure("TSpinbox", fieldbackground=bg2, foreground=text, arrowcolor=muted)
-        st.configure("TCombobox", fieldbackground=bg2, background=bg2, foreground=text, arrowcolor=muted)
-        st.map("TCombobox", fieldbackground=[("readonly", bg2)], foreground=[("readonly", text)],
-               selectbackground=[("readonly", bg3)])
         st.configure("TNotebook", background=bg0, bordercolor=line)
         st.configure("TNotebook.Tab", background=bg2, foreground=muted, padding=(12, 6))
         st.map("TNotebook.Tab", background=[("selected", bg3)], foreground=[("selected", text)])
-        st.configure("TCheckbutton", background=bg0, foreground=text, indicatorbackground=bg2)
-        st.map("TCheckbutton", background=[("active", bg0)])
-        st.configure("TRadiobutton", background=bg0, foreground=text, indicatorbackground=bg2,
-                     indicatorforeground=cyan)
-        st.map("TRadiobutton", indicatorbackground=[("selected", bg2), ("!selected", bg2)],
-               indicatorforeground=[("selected", cyan), ("!selected", bg0)])
-        st.configure("TScale", background=bg0, troughcolor=bg2)
-        st.configure("TProgressbar", background=cyan, troughcolor=bg2)
         st.configure("Treeview", background=bg2, fieldbackground=bg2, foreground=text, bordercolor=line)
         st.configure("Treeview.Heading", background=bg1, foreground=muted)
         st.map("Treeview", background=[("selected", bg3)], foreground=[("selected", text)])
@@ -300,7 +265,6 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
                          arrowsize=10, width=10)
             st.map(f"{orient}.TScrollbar", background=[("active", cyan), ("pressed", cyan)],
                    lightcolor=[("active", cyan), ("pressed", cyan)], darkcolor=[("active", cyan), ("pressed", cyan)])
-        st.configure("TStatusbar", background=bg1)
         # Dropdown lists and menus (not ttk, so set through the option database)
         self.root.option_add("*TCombobox*Listbox.background", bg2)
         self.root.option_add("*TCombobox*Listbox.foreground", text)
@@ -800,6 +764,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
 
     def rebuild_ui(self):
         tab = self.nb.index(self.nb.select())
+        self._flush_settings()  # a slider waiting for its save: the page it belongs to is destroyed below
         self._rebuilding = True
         if self.editor_initialized and self.theme_editor:  # keep the unsaved edits across the rebuild
             try:
@@ -927,6 +892,12 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             item.set_active(i == current)
         if current == SIDEBAR_ITEMS.index("Diagnostics") and hasattr(self, "diag_tiles"):
             self._refresh_diagnostics()  # it is not refreshed while another page is shown
+        if current == SIDEBAR_ITEMS.index("Dashboard") and hasattr(self, "dash_values"):
+            self._refresh_dashboard_status()  # drawn again at once: the tick draws it only while it is on screen
+            self._draw_dashboard_metrics()
+            self._refresh_dashboard_preview()
+        if current == SIDEBAR_ITEMS.index("Sensors & Graphs") and hasattr(self, "_sensor_rows"):
+            self._draw_sensor_panel()
 
     def _watch_port(self):
         """Plugging the display in (or out) after the app started must show on the Dashboard without pressing Refresh.
@@ -1016,12 +987,16 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             if hasattr(self, "_device_chip"):
                 self._refresh_device_chip()
             self._refresh_preview_info()
+            # the history is sampled every tick; the widgets are drawn only while their page is on screen
             if hasattr(self, "dash_values"):
-                self._refresh_dashboard_status()
-                self._refresh_dashboard_metrics()
-                self._refresh_dashboard_preview()
+                shown = self._page_shown("Dashboard")
+                if shown:
+                    self._refresh_dashboard_status()
+                self._refresh_dashboard_metrics(draw=shown)
+                if shown:
+                    self._refresh_dashboard_preview()
             if hasattr(self, "_sensor_rows"):
-                self._refresh_sensor_panel()
+                self._refresh_sensor_panel(draw=self._page_shown("Sensors & Graphs"))
             if hasattr(self, "diag_tiles") and self._diagnostics_shown():
                 self._refresh_diagnostics()
         except Exception as e:
@@ -1035,11 +1010,14 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         except tk.TclError:
             return False  # ok: the window is being rebuilt or closed; keep refreshing as before
 
-    def _diagnostics_shown(self):
+    def _page_shown(self, name):
         try:
-            return self.nb.index("current") == SIDEBAR_ITEMS.index("Diagnostics")
+            return self.nb.index("current") == SIDEBAR_ITEMS.index(name)
         except tk.TclError:
             return False  # ok: no page selected yet
+
+    def _diagnostics_shown(self):
+        return self._page_shown("Diagnostics")
 
     def _sensor_poller(self):
         """v0.2.6: the sensor poller (None when it cannot be made, said once in the start-up log)."""
@@ -1137,19 +1115,25 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self._sensor_widgets.pop(key).destroy()
             del self._sensor_rows[key]
 
-    def _refresh_sensor_panel(self):
+    def _refresh_sensor_panel(self, draw=True):
         with self._preview_lock:
             readings = dict(self._preview_readings) if self.preview_running else {}  # stopped: no stale values
         if "cpu.load" not in readings:  # Live Preview not running: psutil gives the loads, as on the Dashboard
             readings.update(self._psutil_readings())
-        for key, (dot, value) in self._sensor_rows.items():
-            text = metric_text(readings, key, sensor_format(key), self.temp_unit())
-            value.config(text=text)
-            dot.config(fg=PALETTE["green"] if text != NO_VALUE else PALETTE["dim"])
-            raw = readings.get(key)
-            number = getattr(raw, "value", raw)
+        for key in self._sensor_rows:
+            number = getattr(readings.get(key), "value", readings.get(key))
             if isinstance(number, (int, float)):
                 self._sensor_hist.setdefault(key, deque(maxlen=60)).append(float(number))
+        self._sensor_readings = readings  # drawn on the next tick, or at once when the page is opened
+        if draw:
+            self._draw_sensor_panel()
+
+    def _draw_sensor_panel(self):
+        readings, unit = getattr(self, "_sensor_readings", {}), self.temp_unit()
+        for key, (dot, value) in self._sensor_rows.items():
+            text = metric_text(readings, key, sensor_format(key), unit)
+            value.config(text=text)
+            dot.config(fg=PALETTE["green"] if text != NO_VALUE else PALETTE["dim"])
         chosen = next((k for k, n in SENSOR_NAMES.items() if tr(n) == self._chart_name.get()), "cpu.load")
         self._chart_value.config(text=self._sensor_rows[chosen][1].cget("text"))
         top = 100 if SENSOR_FORMATS[chosen].endswith(("%", "\u00b0C")) else None
@@ -1178,7 +1162,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self.dash_pv_dot.config(fg=PALETTE["green"] if self.preview_running else PALETTE["dim"])
             self.dash_orient.config(text=tr("Landscape") if s.orientation == "landscape" else tr("Portrait"))
 
-    def _refresh_dashboard_metrics(self):
+    def _refresh_dashboard_metrics(self, draw=True):
         with self._preview_lock:
             readings = dict(self._preview_readings) if self.preview_running else {}  # stopped: no stale values
         if "cpu.load" not in readings:  # Live Preview not running: psutil gives the loads
@@ -1192,8 +1176,14 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             val = getattr(raw, "value", raw)
             if isinstance(val, (int, float)):
                 hist.append(float(val))
+        self._dash_readings = readings  # drawn on the next tick, or at once when the Dashboard is opened
+        if draw:
+            self._draw_dashboard_metrics()
+
+    def _draw_dashboard_metrics(self):
+        readings, unit = getattr(self, "_dash_readings", {}), self.temp_unit()
         for value_key, (label, canvas, colour, fmt, hist_key, top) in self.dash_metrics.items():
-            label.config(text=metric_text(readings, value_key, fmt, self.temp_unit()))
+            label.config(text=metric_text(readings, value_key, fmt, unit))
             history = scale_history(self._dash_hist[hist_key], top)
             draw_spark(canvas, sparkline_points(history, max(canvas.winfo_width(), 10),
                                                 max(canvas.winfo_height(), 10)), colour, PALETTE["bg2"])
@@ -1303,9 +1293,15 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         slot.pack_propagate(False)
         thumb = tk.Label(slot, bg=bg2, fg=PALETTE["muted"], font=font)
 
+        shown_thumb = None  # (room, slug) of the picture on screen: a <Configure> with the same size decodes nothing
+
         def show_thumb(*_):
+            nonlocal shown_thumb
             room = (slot.winfo_width() - 4, slot.winfo_height() - 4)
             slug = {"minimal": "minimal-dark"}.get(self.theme_var.get(), self.theme_var.get())
+            if (room, slug) == shown_thumb:
+                return
+            shown_thumb = (room, slug)
             photo = self._gallery_thumb(slug, size=room, keep=False) if min(room) >= 60 else None
             self._monitor_thumb = photo  # Tk drops a picture nobody references
             thumb.config(image=photo or "", text="" if photo or min(room) < 60 else "No preview")
@@ -1647,7 +1643,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self.status_var.set(tr("No TURMO device (VID 1A86:5722) detected"))
 
         # Update Start button state
-        if hasattr(self, 'start_btn'):
+        if hasattr(self, 'start_btn') and not self.monitor_status_var.get().startswith("Running"):
             self.start_btn.config(state=tk.NORMAL)  # v0.3.0: the Monitor waits for a display that is not there yet
 
     def show_all_ports(self):
@@ -1725,9 +1721,27 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         self.settings.gpu_index = self.gpu_index_var.get()
         self.settings.save()
 
+    def _save_settings_soon(self):
+        """A slider drag: the value is set at once (the Monitor reads it each second); the file is written 200 ms
+        after the last step, so a drag is one write instead of one per step."""
+        pending = self.__dict__.pop("_save_timer", None)
+        if pending is not None:
+            self.root.after_cancel(pending)
+        self._save_timer = self.root.after(200, self._flush_settings)
+
+    def _flush_settings(self):
+        """Writes a slider change that is still waiting to be saved (quit, page rebuild, close)."""
+        pending = self.__dict__.pop("_save_timer", None)
+        if pending is not None:
+            self.root.after_cancel(pending)
+            try:
+                self.settings.save()
+            except OSError as e:  # a locked settings file must not stop quit or close
+                _log_event("SETTINGS_SAVE_FAILED", str(e))
+
     def on_brightness_change(self, val):
         self.settings.brightness = int(float(val))
-        self.settings.save()
+        self._save_settings_soon()
 
     def on_color_correction_change(self):
         self.settings.color_correction = bool(self.color_correction_var.get())
@@ -1736,7 +1750,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     def on_color_gain_change(self, key, val):
         self.settings.color_gain = dict(zip("rgb", gain_values(self.settings.color_gain)))  # a saved odd value is cleaned
         self.settings.color_gain[key] = int(float(val))
-        self.settings.save()
+        self._save_settings_soon()
 
     def on_color_gain_reset(self):
         self.settings.color_gain = {"r": 100, "g": 100, "b": 100}
@@ -1756,7 +1770,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
 
     def on_font_scale_change(self, val):
         self.settings.font_scale = round(float(val), 2)  # not 1.0139784946236559
-        self.settings.save()
+        self._save_settings_soon()
 
     def on_quick_panel_change(self):
         self.settings.quick_panel = self.quick_panel_var.get()
@@ -1913,6 +1927,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             return False
 
     def toggle_startup(self):
+        key = None
         try:
             import winreg
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_ALL_ACCESS)
@@ -1921,12 +1936,17 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
                 winreg.SetValueEx(key, "TURMO", 0, winreg.REG_SZ, cmd)
                 self.status_var.set(tr("Startup enabled"))
             else:
-                winreg.DeleteValue(key, "TURMO")
+                try:
+                    winreg.DeleteValue(key, "TURMO")
+                except FileNotFoundError:
+                    pass  # ok: already off, the Run entry is gone
                 self.status_var.set(tr("Startup disabled"))
-            winreg.CloseKey(key)
         except Exception as e:
             self.show_error(tr("Startup Error"), f"Failed to update startup: {e}")
             self.startup_var.set(not self.startup_var.get())
+        finally:
+            if key is not None:
+                winreg.CloseKey(key)
 
     # ─── CPU Temp Helper ───
 
@@ -2158,7 +2178,6 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
 
             # Step 1: graceful shutdown via stop-request file
             try:
-                import os
                 stop_req = Path(os.environ.get("APPDATA", "")) / "TURMO" / "stop_monitor.request"
                 stop_req.parent.mkdir(parents=True, exist_ok=True)
                 stop_req.write_text(str(time.time()))
@@ -2267,7 +2286,8 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     def _force_kill_pid(self, pid):
         """taskkill /F /T on one exact PID. A failure is written to the log and the runtime log, never raised."""
         try:
-            res = subprocess.run(['taskkill', '/F', '/T', '/PID', str(pid)], capture_output=True, timeout=10)
+            res = subprocess.run(['taskkill', '/F', '/T', '/PID', str(pid)], capture_output=True, timeout=10,
+                                 creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
             if res.returncode == 0:
                 return
             import psutil
@@ -2284,7 +2304,6 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     def _write_stop_request(self):
         """Ask the running Monitor to stop: it reads %APPDATA%\\TURMO\\stop_monitor.request each tick."""
         try:
-            import os
             stop_req = Path(os.environ.get("APPDATA", "")) / "TURMO" / "stop_monitor.request"
             stop_req.parent.mkdir(parents=True, exist_ok=True)
             stop_req.write_text(str(time.time()))
@@ -2423,7 +2442,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         self.start_monitor(reason="restart")
 
     def send_test_image(self):
-        port = find_turmo_port()
+        port = self.port_override_var.get().strip() or find_turmo_port()
         if not port:
             self.show_error(tr("No Port"), tr("TURMO device not found"))
             return
@@ -2436,13 +2455,21 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self.log_text.see(tk.END)
             self.stop_monitor(reason="test image")
 
+        def restart_after_test():
+            # every exit below (including the early ones) restarts the Monitor this window stopped
+            if was_running:
+                self.log_text.insert(tk.END, f"[{time.strftime('%H:%M:%S')}] Restarting monitor after test image...\n")
+                self.root.after(500, self.start_monitor)
+
         try:
             live = self._other_monitor_pids()
         except Exception as e:
             self.show_error(tr("Test Image"), f"Could not check for a running Monitor: {e}")
+            restart_after_test()
             return
         if live:
             self.show_warning(tr("Monitor running"), tr("A TURMO Monitor is still running (PID {pid}) and holds COM4. Stop it first.").format(pid=live[0]))
+            restart_after_test()
             return
 
         # Verify COM4 is free before sending test image
@@ -2490,10 +2517,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             self.show_error(tr("Test Error"), f"Failed to send test image: {e}")
             self.log_text.insert(tk.END, f"  Test image error: {e}\n")
         finally:
-            # Restart monitor if it was running
-            if was_running:
-                self.log_text.insert(tk.END, f"[{time.strftime('%H:%M:%S')}] Restarting monitor after test image...\n")
-                self.root.after(500, self.start_monitor)
+            restart_after_test()
         self.log_text.see(tk.END)
 
     # ─── Live Preview ───
@@ -2574,11 +2598,13 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     def on_close(self):
         """Hide to tray instead of closing."""
         _log_event("GUI_HIDE", "close button")
+        self._flush_settings()
         self.root.withdraw()
 
     def _quit_from_tray(self, icon):
         """Tray Quit: log it, stop only this window's own Monitor (never one started outside), then leave."""
         _log_event("GUI_QUIT", "tray quit")
+        self._flush_settings()
         self.stop_monitor(reason="tray quit")
         icon.stop()
         self.root.after(0, self.root.quit)
@@ -2586,6 +2612,7 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
     def quit_app(self):
         """Actually quit the application."""
         _log_event("GUI_QUIT", "quit")
+        self._flush_settings()
         self.stop_monitor(reason="quit")
         if self.tray_icon:
             self.tray_icon.stop()
@@ -2650,6 +2677,8 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
                 var.set(self.settings.widgets.get(w, True))
             self.font_scale_var.set(self.settings.font_scale)
             self.compact_var.set(self.settings.compact)
+            self.quick_panel_var.set(self.settings.quick_panel)
+            self.smooth_var.set(self.settings.smooth_pages)
             self.port_override_var.set(self.settings.port)
             self.startup_var.set(self.is_startup_enabled())
             self.show_info(tr("Imported"), f"Settings imported from {filepath}\nRestart app to apply fully.")

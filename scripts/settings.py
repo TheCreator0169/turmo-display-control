@@ -9,6 +9,7 @@ Run: python -c "from scripts.settings import Settings; s = Settings.load(); prin
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -73,22 +74,30 @@ class Settings:
 
     @classmethod
     def load(cls) -> "Settings":
+        return cls.load_once()[0]
+
+    @classmethod
+    def load_once(cls):
+        """(Settings, theme name) from one read of the file, for the Monitor's tick. The theme is None when the file
+        cannot be read right now (missing, half written, locked): load() answers with the default theme then, and the
+        loop must not flash it."""
         p = cls.path()
         if not p.exists():
-            return cls()
+            return cls(), None
         try:
             data = json.loads(p.read_text(encoding="utf-8-sig"))  # -sig: a file saved with a BOM (PowerShell 5) still reads
         except (OSError, ValueError):  # ValueError: not JSON, or not UTF-8
-            return cls()
+            return cls(), None
         if not isinstance(data, dict):
-            return cls()
+            return cls(), None
+        theme = data.get("theme")
         known = {f for f in cls.__dataclass_fields__}
         out = cls(**{k: v for k, v in data.items() if k in known})
         if not isinstance(out.logging_enabled, bool):
             out.logging_enabled = True
         if not isinstance(out.smooth_pages, bool):
             out.smooth_pages = True
-        return out
+        return out, theme if isinstance(theme, str) else None
 
     @staticmethod
     def check_file(path) -> None:
@@ -227,8 +236,13 @@ def dim_image(image, percent):
     if percent >= 100:
         return image
     # Image.point, not ImageEnhance: the frozen Monitor does not bundle PIL.ImageEnhance
+    return image.point(list(_dim_table(percent, len(image.getbands()))))
+
+
+@functools.lru_cache(maxsize=256)  # the Monitor asks once per frame with the same brightness
+def _dim_table(percent, bands):
     factor = max(percent, 0) / 100
-    return image.point([int(i * factor + 0.5) for i in range(256)] * len(image.getbands()))
+    return tuple([int(i * factor + 0.5) for i in range(256)] * bands)
 
 
 # Grey ramp measured on the 3.5" LCD (photos of a calibration chart, 2026-11-19): the panel's red, green and blue,
@@ -291,12 +305,16 @@ def correct_panel(image, enabled=True, gain=None):
     it unchanged. Only the LCD gets this: the GUI previews show the colours the theme asks for."""
     if str(enabled).strip().lower() in ("false", "0", "no", "off", "none", ""):  # a hand-edited "false" is off too
         return image
+    r, g, b = _panel_tables(gain_values(gain or {}))
+    return image.convert("RGB").point(list(r) + list(g) + list(b))
+
+
+@functools.lru_cache(maxsize=32)  # the white balance is one setting: the tables are built once, not per frame
+def _panel_tables(gains):
     tables = panel_luts()
-    gains = gain_values(gain or {})
     if gains != (100, 100, 100):
         tables = [[min(255, round(v * g / 100)) for v in table] for table, g in zip(tables, gains)]
-    r, g, b = tables
-    return image.convert("RGB").point(r + g + b)
+    return tuple(tuple(table) for table in tables)
 
 
 SERIAL_STATS_MAX_AGE = 10  # seconds: an older file means the Monitor is no longer running
@@ -311,19 +329,25 @@ class SerialTimer:
     written (average in ms, frames sent, time) for the GUI's Diagnostics tile. Never raises: a full disk or a locked
     file must not cost a frame."""
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, clock=time.time):
         self.path = Path(path) if path else serial_stats_path()
+        self.clock = clock
         self.times = []
         self.frames = 0
+        self.written = None  # clock value of the last write attempt
 
     def record(self, seconds):
         self.frames += 1
         self.times = (self.times + [seconds])[-10:]
+        now = self.clock()
+        if self.written is not None and now - self.written < 2.0:  # at most every 2 s: the GUI reads it every few seconds
+            return
+        self.written = now
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps({"ms": sum(self.times) / len(self.times) * 1000, "frames": self.frames,
-                                       "time": time.time()}), encoding="utf-8")
+                                       "time": now}), encoding="utf-8")
             os.replace(tmp, self.path)  # the GUI never reads a half-written file
         except OSError:
             pass

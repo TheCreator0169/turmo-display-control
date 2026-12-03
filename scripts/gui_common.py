@@ -10,7 +10,6 @@ import re
 import unicodedata
 import shutil
 import threading
-import subprocess
 import time
 import tkinter as tk
 from tkinter import ttk, filedialog
@@ -20,13 +19,11 @@ from dataclasses import dataclass
 from copy import deepcopy
 import traceback
 from datetime import datetime
-import sys
 
 try:
     from scripts.runtime_logging import (
-        init_runtime_log, log_runtime, log_exception, log_callback,
-        log_worker_start, log_worker_result, log_com_error, get_runtime_log_path,
-        install_thread_excepthook, safe_callback, run_worker, popen_worker, set_enabled as set_logging_enabled,
+        init_runtime_log, log_runtime, log_exception, get_runtime_log_path,
+        install_thread_excepthook, set_enabled as set_logging_enabled,
         is_enabled as logging_enabled,
         KEEP_DAYS_CHOICES, MAX_MB_CHOICES, log_dir, log_folder_stats, rotate_startup_log, sweep_logs, valid_choice
     )
@@ -41,15 +38,8 @@ except ImportError as e:
     def set_logging_enabled(on): pass
     def logging_enabled(): return True
     def log_exception(*args, **kwargs): pass
-    def log_callback(*args, **kwargs): pass
-    def log_worker_start(*args, **kwargs): pass
-    def log_worker_result(*args, **kwargs): pass
-    def log_com_error(*args, **kwargs): pass
     def get_runtime_log_path() -> Optional[Path]: return None
     def install_thread_excepthook(): pass
-    def safe_callback(cb, *a, **k): return cb
-    def run_worker(cmd, *a, **k): return subprocess.run(cmd, capture_output=True, text=True, *a, **k)
-    def popen_worker(cmd, *a, **k): return subprocess.Popen(cmd, *a, **k)
     KEEP_DAYS_CHOICES, MAX_MB_CHOICES = (1, 3, 7, 14, 30), (10, 20, 50, 100)
     def log_dir() -> Path: return Path(os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))) / "TURMO" / "logs"
     def log_folder_stats(*a, **k): return (0, 0)
@@ -66,13 +56,9 @@ except ImportError:
 # ─── Persistent Startup Diagnostics ───
 def init_startup_log() -> Path:
     """Initialize persistent startup log under %LOCALAPPDATA%\\TURMO\\logs\\"""
-    if sys.platform == "win32":
-        localappdata = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
-    else:
-        localappdata = os.path.expanduser("~/.local/share")
-    log_dir = Path(localappdata) / "TURMO" / "logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / "startup.log"  # one file, renamed startup.1.log and startup.2.log when it passes 1 MB
+    folder = log_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    log_file = folder / "startup.log"  # one file, renamed startup.1.log and startup.2.log when it passes 1 MB
     rotate_startup_log(log_file)
     return log_file
 
@@ -115,8 +101,7 @@ if sys.platform == "win32":
         # ponytail: ctypes fallback when pywin32 is unavailable
         import ctypes
         import ctypes.wintypes
-        _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        _kernel32 = _k32
+        _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         _kernel32.CreateMutexW.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.wintypes.BOOL, ctypes.wintypes.LPCWSTR]
         _kernel32.CreateMutexW.restype = ctypes.wintypes.HANDLE
         _kernel32.CloseHandle.argtypes = [ctypes.wintypes.HANDLE]

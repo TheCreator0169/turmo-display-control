@@ -293,8 +293,7 @@ class ThemeEditor:
         self.editor_canvas.bind("<Button-1>", self.on_canvas_click)
         self.editor_canvas.bind("<B1-Motion>", self.on_canvas_drag)
         self.editor_canvas.bind("<ButtonRelease-1>", self.on_canvas_release)
-        self.editor_canvas.bind("<Double-Button-1>", self.on_canvas_double_click)
-        self.editor_canvas.bind("<Configure>", self.on_canvas_resize)
+        self.editor_canvas.bind("<Configure>", lambda _e: self.redraw_canvas())
 
         # Right: the Properties card
         right = RoundedCard(panes, bg0, PALETTE["line"], bg0)
@@ -346,10 +345,6 @@ class ThemeEditor:
     def on_zoom_change(self, val):
         """Handle zoom change."""
         self.preview_scale = float(val)
-        self.redraw_canvas()
-
-    def on_canvas_resize(self, event):
-        """Handle canvas resize."""
         self.redraw_canvas()
 
     def canvas_to_theme_coords(self, x: int, y: int) -> tuple:
@@ -898,6 +893,7 @@ class ThemeEditor:
         copy.id = f"{src.type}_{n}"
         copy.x = max(0, min(src.x + 12, tw - max(src.w, 1)))
         copy.y = max(0, min(src.y + 12, th - max(src.h, 1)))
+        self.keep_inside(copy)  # clamp by what it paints, as a drag does
         self.widgets.append(copy)
         self.select_widget(copy)
 
@@ -925,8 +921,7 @@ class ThemeEditor:
                 self.app.toast(tr("Use a colour like #00E5FF"), "error")
                 return
             modal.close()
-            var.set(value)
-            self.on_prop_change("color", value)
+            var.set(value)  # the field's trace applies it to its own property
         actions = tk.Frame(modal.body, bg=bg2)
         actions.pack(fill=tk.X, pady=(18, 0))
         make_button(actions, tr("Use colour"), apply, (self.app.ui_font, 10), variant="primary", backdrop=bg2).pack(
@@ -1139,10 +1134,6 @@ class ThemeEditor:
         """Handle canvas drag release."""
         self.drag_data = {"x": 0, "y": 0, "widget": None}
 
-    def on_canvas_double_click(self, event):
-        """Handle double click - could open advanced properties."""
-        pass
-
     def _read_document(self):
         """The theme document and the locked widgets of the orientation shown, from its theme.json (not the widgets)."""
         theme_path = self.theme_dir() / "theme.json"
@@ -1170,8 +1161,10 @@ class ThemeEditor:
         data = self._read_document()
         if data is not None:
             self.widgets = [widget_from_dict(w) for w in data.get("widgets", []) if not w.get("locked")]
+            self.selected_widget = None  # it belonged to the other layout
             self.palette = self.load_palette()
             self.redraw_canvas()
+            self.update_properties_panel()
 
     def _theme_taken(self, slug) -> bool:
         themes = DATA_ROOT / "themes"
@@ -1338,7 +1331,7 @@ class ThemeEditor:
                 if has_pictures and folder is None:
                     self.app.toast(tr("Save the theme first, then import a theme with pictures."), "error")
                     return
-                data, _map = theme_pack.unpack(path, folder or Path(tempfile.gettempdir()))
+                data, _ = theme_pack.unpack(path, folder or Path(tempfile.gettempdir()))
             else:
                 data = json.loads(path.read_text(encoding="utf-8-sig"))
             if not isinstance(data, dict) or not isinstance(data.get("widgets"), list):
@@ -1348,11 +1341,13 @@ class ThemeEditor:
             self.app.toast(tr("Could not import {name}: {reason}").format(name=path.name, reason=tr(friendly_error(e))), "error")
             return
         self.widgets = widgets
+        self.selected_widget = None  # it belonged to the other layout
         if isinstance(data.get("palette"), dict):
             self._pending_palette = data["palette"]
             self.palette = ThemePalette(data["palette"])
         self.name_var.set(self._suggest_name(self._slug(str(data.get("name") or path.stem))))
         self.redraw_canvas()
+        self.update_properties_panel()
         self.app.toast(tr("Imported {count} widgets from {name}. Click Save theme to keep them.").format(count=len(widgets), name=path.name))
 
 

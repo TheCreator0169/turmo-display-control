@@ -3,6 +3,11 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.5 (2026-12-03)
+----------------------
+- Lighter code, same look: about 230 lines fewer (dead code, double redraws, unused texts and helpers removed). The themes and the picture sent to the screen are unchanged, byte for byte.
+- Smoother: the Dashboard and Sensors pages are drawn only while they are shown; a slider drag writes the settings once, 200 ms after the last step (also saved at quit and close); the Monitor reads the settings once per frame; the Diagnostics timer file is written at most every 2 seconds.
+- Fix: Send test image now restarts the Monitor on every exit and uses the Port field; Import settings refreshes the Quick panel and Smooth switch; the Start button follows the port refresh; the taskkill window no longer flashes; the Theme Editor panel and selection are cleared after a load or import; Windows start-up toggle closes its registry key.
 v0.3.9.4 (2026-12-03)
 ----------------------
 - Fix: the CPU temperature helper is installed only from the Program Files folder (it runs as administrator at every logon, so it is never copied from a folder the user can write to). From a portable copy, the button now says so instead of installing.

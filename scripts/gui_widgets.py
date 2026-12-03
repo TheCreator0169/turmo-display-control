@@ -388,13 +388,14 @@ class Segmented(tk.Canvas):
         self.delete("seg")
         self._spans = []
         x, y1, y2 = 1 + self._tray, 1 + self._tray, h - 1 - self._tray
+        dy = text_dy(self._font)
         for (value, label), sw in zip(self._choices, self._widths):
             on = value == self._value
             if on:
                 # anti-aliased rounded segment on top of the tray (a smoothed polygon looked jagged)
                 _aa_round_rect(self, x, y1, x + sw, y2, 7, P["cyan"], None, 0, "seg")
             fg = P["on_accent"] if on else (P["text"] if value == self._hover else P["muted"])
-            self.create_text(x + sw / 2, (y1 + y2) / 2 + text_dy(self._font), text=label, font=self._font, fill=fg, tags="seg")
+            self.create_text(x + sw / 2, (y1 + y2) / 2 + dy, text=label, font=self._font, fill=fg, tags="seg")
             self._spans.append((x, x + sw, value))
             x += sw
 
@@ -421,8 +422,9 @@ class Segmented(tk.Canvas):
     def _choose(self, value):
         self._value = value
         if self._variable is not None:
-            self._variable.set(value)
-        self._redraw()
+            self._variable.set(value)  # its trace calls set(), which redraws
+        else:
+            self._redraw()
         if self._command:
             self._command(value)
 
@@ -498,8 +500,9 @@ class Switch(tk.Canvas):
             return
         self._value = not self._value
         if self._variable is not None:
-            self._variable.set(self._value)
-        self._redraw()
+            self._variable.set(self._value)  # its trace calls set(), which redraws
+        else:
+            self._redraw()
         if self._command:
             self._command(self._value)
 
@@ -563,8 +566,9 @@ class Slider(tk.Canvas):
             return
         self._value = value
         if self._variable is not None:
-            self._variable.set(value)
-        self._redraw()
+            self._variable.set(value)  # its trace calls set(), which redraws
+        else:
+            self._redraw()
         if self._command:
             self._command(value)
 
@@ -599,6 +603,7 @@ class Stepper(tk.Frame):
         self._arrows.bind("<Leave>", lambda _e: self._set_hot(None))
         self._arrows.bind("<ButtonPress-1>", self._press)
         self._arrows.bind("<ButtonRelease-1>", lambda _e: self._stop())
+        self.bind("<Destroy>", lambda _e: self._stop(), add="+")  # a held button must not re-arm after destroy
         for w in (self.entry, self._arrows):
             w.bind("<MouseWheel>", lambda e: (self.step(1 if e.delta > 0 else -1), "break")[1])
         self.entry.bind("<Up>", lambda _e: (self.step(1), "break")[1])
@@ -793,10 +798,9 @@ class Select(tk.Canvas):
     def __init__(self, parent, values, value, command, backdrop, font, variable=None, width=200, align="left"):
         super().__init__(parent, bg=backdrop, highlightthickness=0, bd=0, cursor="hand2", width=width)
         self._align = align  # "center": the value and the list's rows are centred
-        self._values, self._command, self._variable, self._font = values, command, variable, font
+        self._values, self._command, self._variable, self._font = values, command, variable, tkfont.Font(font=font)
         self._value, self._open = value, False
-        self._measure = tkfont.Font(font=font)
-        tk.Canvas.configure(self, height=self._measure.metrics("linespace") + 2 * 9 + 2)
+        tk.Canvas.configure(self, height=self._font.metrics("linespace") + 2 * 9 + 2)
         if variable is not None:
             self._value = variable.get()
             variable.trace_add("write", lambda *a: self.set(self._variable.get()))
@@ -809,9 +813,6 @@ class Select(tk.Canvas):
     def set(self, value):
         self._value = value
         self._redraw()
-
-    def set_values(self, values):
-        self._values = values
 
     def _redraw(self):
         w, h = self.winfo_width(), self.winfo_height()
@@ -850,8 +851,9 @@ class Select(tk.Canvas):
     def _pick(self, value):
         self._value = value
         if self._variable is not None:
-            self._variable.set(value)
-        self._redraw()
+            self._variable.set(value)  # its trace calls set(), which redraws
+        else:
+            self._redraw()
         if self._command:
             self._command(value)
 
@@ -904,7 +906,7 @@ class NavItem(tk.Canvas):
     def __init__(self, parent, glyph, text, command, backdrop, icon_font, font):
         super().__init__(parent, bg=backdrop, highlightthickness=0, bd=0, height=self.H, cursor="hand2")
         self._glyph, self._text, self._command, self._backdrop = glyph, text, command, backdrop
-        self._icon_font, self._font = icon_font, font
+        self._icon_font, self._font = icon_font, tkfont.Font(font=font)
         self._active = self._hover = False
         self.bind("<Configure>", lambda e: self._redraw())
         self.bind("<Enter>", lambda e: self._set_hover(True))
@@ -1115,7 +1117,7 @@ class IconTile(tk.Canvas):
     def __init__(self, parent, photo, name, selected, command, backdrop, card, name_font):
         super().__init__(parent, bg=backdrop, highlightthickness=0, bd=0, width=self.W, height=self.H, cursor="hand2")
         self._photo, self._name, self._selected, self._command = photo, name, selected, command
-        self._card, self._font, self._hover = card, name_font, False
+        self._card, self._font, self._hover = card, tkfont.Font(font=name_font), False
         self.bind("<Configure>", lambda _e: self._redraw())
         self.bind("<Enter>", lambda _e: self._set_hover(True))
         self.bind("<Leave>", lambda _e: self._set_hover(False))
@@ -1155,7 +1157,7 @@ class LayerRow(tk.Canvas):
         self._glyph, self._name, self._kind, self._selected = glyph, name, kind, selected
         self._command, self._card, self._hover = command, card, False
         self._movers, self._arrow = movers if selected else None, None  # _arrow: the arrow under the pointer
-        self._fonts = (icon_font, name_font, kind_font)
+        self._fonts = (icon_font, tkfont.Font(font=name_font), tkfont.Font(font=kind_font))  # wrapped once, not per redraw
         self.bind("<Configure>", lambda _e: self._redraw())
         self.bind("<Enter>", lambda _e: self._set_hover(True))
         self.bind("<Leave>", lambda _e: (self._set_arrow(None), self._set_hover(False)))
@@ -1178,7 +1180,7 @@ class LayerRow(tk.Canvas):
                 colour = P["line2"] if not usable else (P["cyan"] if self._arrow == which else P["muted"])
                 self.create_text(self._arrow_x(which, w), h / 2, text=glyph, font=(ICON_FONT, 10), fill=colour,
                                  tags="content")
-        elif 36 + tkfont.Font(font=name).measure(self._name) + 10 + tkfont.Font(font=kind).measure(self._kind) < w - 10:
+        elif 36 + name.measure(self._name) + 10 + kind.measure(self._kind) < w - 10:
             self.create_text(w - 10, h / 2 + text_dy(kind), text=self._kind, font=kind, fill=P["muted"], anchor="e",
                              tags="content")  # the type is dropped when a long name needs the room
 
@@ -1226,7 +1228,8 @@ class ChoiceTile(tk.Canvas):
         """`swatches`: colours drawn as small blocks after the name and a dot ("name · [palette]")."""
         super().__init__(parent, bg=backdrop, highlightthickness=0, bd=0, width=1, height=self.H, cursor="hand2")
         self._swatches = tuple(swatches)
-        self._text, self._selected, self._command, self._fonts, self._hover = text, selected, command, (font, icon_font), False
+        self._text, self._selected, self._command, self._hover = text, selected, command, False
+        self._fonts = (tkfont.Font(font=font), icon_font)  # wrapped once: text_dy and the measure run on every redraw
         self.bind("<Configure>", lambda e: self._redraw())
         self.bind("<Enter>", lambda e: self._set_hover(True))
         self.bind("<Leave>", lambda e: self._set_hover(False))
@@ -1415,6 +1418,8 @@ class ScrollFrame(tk.Frame):
 
     def _reveal(self, event):
         """Tab to a control below or above the visible part of the page: scroll it into view (v0.2.8)."""
+        if not self.winfo_exists():  # bind_all outlives a modal's ScrollFrame
+            return
         w = event.widget
         try:
             if not str(w).startswith(str(self.body) + ".") or not self._canvas.winfo_ismapped():
@@ -1457,6 +1462,8 @@ class ScrollFrame(tk.Frame):
             self._canvas.yview_moveto(0)
 
     def _wheel(self, event):
+        if not self.winfo_exists():  # bind_all outlives a modal's ScrollFrame
+            return
         under = self.winfo_containing(event.x_root, event.y_root)
         if under is not None and isinstance(under.winfo_toplevel(), SelectList):
             return  # an open drop-down list takes the wheel

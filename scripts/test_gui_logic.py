@@ -349,6 +349,7 @@ class NewThemeAndImport(unittest.TestCase):
         root = self._root()
         ed = self._editor(root)
         ed.redraw_canvas = mock.Mock()
+        ed.update_properties_panel = mock.Mock()
         f = root / "mine.json"
         f.write_text('﻿{"name": "Mine", "palette": {"accent": "#abcdef"}, "widgets": ['
                      '{"type": "text", "id": "t1", "text": "héllo"}]}', encoding="utf-8")
@@ -973,6 +974,7 @@ class PanelColourCorrection(unittest.TestCase):
         stub = types.SimpleNamespace(settings=self.settings.Settings(), color_gain_vars={k: Var(80) for k in "rgb"})
         stub.settings.color_gain = {"r": "bad"}
         stub.settings.save = lambda: saved.append(dict(stub.settings.color_gain))
+        stub._save_settings_soon = stub.settings.save  # the real one waits 200 ms (test_audit_app2 covers it)
         app.TurmoApp.on_color_gain_change(stub, "b", 85.0)
         self.assertEqual(saved[-1], {"r": 100, "g": 100, "b": 85})
         app.TurmoApp.on_color_gain_reset(stub)
@@ -1591,8 +1593,11 @@ class FontScaleSetting(unittest.TestCase):
     def test_saved_scale_is_rounded_to_two_decimals(self):
         obj = make_app()
         obj.settings = mock.Mock(font_scale=1.0)
+        obj.root.after = mock.Mock(return_value="t1")  # the save waits 200 ms after the last step
+        obj.root.after_cancel = mock.Mock()
         obj.on_font_scale_change(1.0139784946236559)
         self.assertEqual(obj.settings.font_scale, 1.01)
+        obj._flush_settings()
         obj.settings.save.assert_called_once()
 
 
@@ -2541,7 +2546,8 @@ class SerialLatencyTile(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_average_of_the_last_ten_frames_and_the_count(self):
-        timer = self.settings.SerialTimer(self.path)
+        clock = iter(range(int(time.time()), int(time.time()) + 1000, 3))  # 3 s per frame: the timer writes at most every 2 s
+        timer = self.settings.SerialTimer(self.path, clock=lambda: next(clock))
         for _ in range(5):
             timer.record(0.100)  # falls out of the window
         for _ in range(10):
@@ -2815,7 +2821,7 @@ class LogsSettingsAndWiring(unittest.TestCase):
         self.assertIn("app.start_log_sweeper()", (here / "turmo_app_enhanced.py").read_text(encoding="utf-8"))
         self.assertIn("self.build_logs_card(card, row, bg2, small)", (here / "turmo_app_enhanced.py").read_text(encoding="utf-8"))
         self.assertIn("target=sweep_logs", (here / "turmo_runtime.py").read_text(encoding="utf-8"))
-        self.assertIn('log_dir / "startup.log"', (here / "gui_common.py").read_text(encoding="utf-8"))
+        self.assertIn('folder / "startup.log"', (here / "gui_common.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -20,7 +20,6 @@ import argparse
 import contextlib
 import json
 import os
-import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -125,10 +124,7 @@ def set_orientation_cmd(orientation: str, width: int, height: int) -> bytes:
 
 def find_turmo_port() -> str | None:
     """Return first COM port matching VID:PID 1A86:5722."""
-    for info in list_ports.comports():
-        if info.vid == VID and info.pid == PID:
-            return info.device
-    return None
+    return resolve_port(None)
 
 
 def scan_all_ports() -> list[dict]:
@@ -388,50 +384,6 @@ def _log_link(state, port, attempt, why=""):
 
 # ─── test patterns ───
 
-def draw_test_pattern(path: str = "previews/test-pattern-v2.png") -> Image.Image:
-    """High-quality landscape test pattern: gradients, shapes, color bars, text."""
-    W, H = LANDSCAPE_SIZE  # 480×320
-    img = Image.new("RGB", (W, H), color=(10, 10, 18))
-    draw = ImageDraw.Draw(img)
-
-    # Subtle gradient background
-    for y in range(H):
-        brightness = int(10 + 15 * y / H)
-        draw.line([(0, y), (W, y)], fill=(brightness, brightness + 2, brightness + 8))
-
-    # Color calibration bars (bottom portion)
-    colors = [
-        (255, 0, 0), (0, 255, 0), (0, 0, 255),
-        (255, 255, 0), (255, 0, 255), (0, 255, 255),
-        (255, 255, 255), (0, 0, 0),
-    ]
-    bar_h = H // (len(colors) + 2)
-    for i, c in enumerate(colors):
-        draw.rectangle([0, (i + 1) * bar_h, W, (i + 2) * bar_h], fill=c)
-
-    # Sharp geometric shapes (top-left area)
-    cx, cy = W // 2 - 80, 60
-    draw.polygon([(cx, cy - 40), (cx - 35, cy + 30), (cx + 35, cy + 30)], fill=(255, 100, 0))
-    draw.ellipse([cx + 50, cy - 30, cx + 110, cy + 30], outline=(0, 255, 255), width=2)
-    draw.rectangle([cx - 50, cy - 30, cx - 10, cy + 10], outline=(255, 255, 0), width=2)
-
-    # Text
-    try:
-        font_big = ImageFont.truetype("arial.ttf", 34)
-        font_med = ImageFont.truetype("arial.ttf", 16)
-        font_small = ImageFont.truetype("arial.ttf", 11)
-    except OSError:
-        font_big = ImageFont.load_default()
-        font_med = font_big
-        font_small = font_big
-    draw.text((W // 2, H - 60), "TURMO DISPLAY TEST", fill=(255, 255, 255), font=font_big, anchor="mm")
-    draw.text((W // 2, H - 35), "VID:PID 1A86:5722 · COM4", fill=(200, 200, 200), font=font_med, anchor="mm")
-    draw.text((W // 2, H - 15), "480×320 Landscape · RGB565 LE", fill=(150, 150, 150), font=font_small, anchor="mm")
-
-    img.save(path)
-    return img
-
-
 def draw_orientation_diagnostic(path: str, orientation: str) -> Image.Image:
     """Deterministic diagnostic pattern with labeled corners for orientation testing.
 
@@ -479,7 +431,6 @@ def draw_orientation_diagnostic(path: str, orientation: str) -> Image.Image:
     draw.text((cx, H//2 + 30), label, fill=(0, 0, 0), font=font_med, anchor="mm")
 
     # Axis arrows
-    arrow_len = 40
     # X-axis (left to right)
     draw.line([(30, 25), (W-30, 25)], fill=(255, 255, 0), width=2)
     draw.polygon([(W-30, 25), (W-20, 20), (W-20, 30)], fill=(255, 255, 0))
@@ -541,42 +492,10 @@ def load_theme(theme_name: str, landscape: bool = True) -> tuple[Image.Image, di
         _theme_folder(f"{theme_name}-320x480") / "theme.json",
     ]:
         if cfg_path.exists():
-            import json
             with open(cfg_path) as f:
                 config = json.load(f)
             break
     return img, config
-
-# ─── telemetry ───
-
-def get_telemetry() -> dict:
-    """Collect system stats via psutil."""
-    import psutil
-    cpu_pct = psutil.cpu_percent(interval=0.1)
-    memory = psutil.virtual_memory()
-    disks = {}
-    for part in psutil.disk_partitions(all=False):
-        try:
-            u = psutil.disk_usage(part.mountpoint)
-            disks[part.mountpoint] = {
-                "total_gb": round(u.total / 1e9, 1),
-                "used_gb": round(u.used / 1e9, 1),
-                "percent": u.percent,
-            }
-        except OSError:
-            pass
-    net = psutil.net_io_counters()
-    return {
-        "cpu_pct": cpu_pct,
-        "ram_used_gb": round(memory.used / 1e9, 1),
-        "ram_total_gb": round(memory.total / 1e9, 1),
-        "ram_percent": memory.percent,
-        "disks": disks,
-        "net_bytes_sent": net.bytes_sent,
-        "net_bytes_recv": net.bytes_recv,
-        "uptime": time.time() - psutil.boot_time(),
-    }
-
 
 # ─── CPU temperature via LibreHardwareMonitor (Windows) ───
 # Initialize pythonnet at module level so CLR is ready for background threads
@@ -644,8 +563,6 @@ def _init_libre_hardware_monitor():
     if not _LHM_INITIALIZED:
         # This shouldn't happen if pre-init was called, but be defensive
         _preinit_libre_hardware_monitor()
-    import sys
-    import time
     lhm_dir: str | None = "unknown"
     loaded_dlls: list = []
     missing_dlls: list = []
@@ -664,7 +581,6 @@ def _init_libre_hardware_monitor():
             return False
 
         # Find the LHM directory (before importing clr - Python.NET uses sys.path for deps)
-        lhm_dirs: list[str] = []
         bundle = getattr(sys, "_MEIPASS", None)
         if bundle:
             lhm_dirs.append(str(Path(bundle) / "lhm"))
@@ -992,14 +908,9 @@ def _theme_to_draw(target_theme, seen_setting, setting_theme, landscape, current
 
 
 def _setting_theme():
-    """The theme named in settings.json, or None when the file cannot be read right now (missing, half written,
-    locked): `Settings.load` would answer with the default theme then, and the loop would flash it."""
-    try:
-        from settings import Settings
-        value = json.loads(Settings.path().read_text(encoding="utf-8")).get("theme")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return value if isinstance(value, str) else None
+    """The theme named in settings.json, or None when the file cannot be read right now (see Settings.load_once)."""
+    from settings import Settings
+    return Settings.load_once()[1]
 
 
 def _stop_request_path() -> Path:
@@ -1206,7 +1117,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
         return 1
 
     try:
-        img, cfg = load_theme(theme_name, landscape)
+        img, _ = load_theme(theme_name, landscape)
     except FileNotFoundError as e:
         # A theme the user made has theme.json but no preview.png; live mode renders from theme.json, so only
         # --once (which sends the picture) needs the preview.
@@ -1220,7 +1131,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                 pass
             _release_lock()
             return 1
-        img, cfg = Image.new("RGB", (W, H)), {}
+        img = Image.new("RGB", (W, H))
 
     _unit_cache = {}  # the Fahrenheit renderer of the current theme (settings.renderer_for_unit)
     link_status = link = None
@@ -1265,19 +1176,9 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
             from libre_panel.sensors.base import Snapshot
             from libre_panel.theme.model import load_theme as lp_load_theme
             from libre_panel.render.renderer import Renderer
-            import json
-        except ImportError as e:
-            print(f"ERROR: libre-panel not installed in Windows venv: {e}", file=sys.stderr)
-            print("Installing… please wait.", file=sys.stderr)
-            import subprocess
-            subprocess.run([sys.executable, "-m", "pip", "install",
-                            "git+https://github.com/syntensa/libre-panel.git@66fb57f8192c997c799c796f42adb750423c0fe1"],
-                           check=True)
-            from libre_panel.sensors.psutil_provider import PsutilProvider
-            from libre_panel.sensors.base import Snapshot
-            from libre_panel.theme.model import load_theme as lp_load_theme
-            from libre_panel.render.renderer import Renderer
-            import json
+        except ImportError as e:  # the vendored copy is part of the build: no network install at run time
+            print(f"ERROR: libre-panel is missing from the vendor folder: {e}", file=sys.stderr)
+            return 1
 
         # GPU telemetry via NVML (optional, NVIDIA only)
         def read_gpu_nvml(gpu_index: int = 0):
@@ -1384,7 +1285,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                             h.append(float(r.value))
                             if len(h) > MAX_HIST:
                                 h.pop(0)
-                    live = Settings.load()
+                    live, setting_theme = Settings.load_once()
                     _set_logging(live.logging_enabled)
                     seen_orientation, new_landscape, turned = _orientation_to_draw(seen_orientation, live.orientation, landscape)
                     if turned:  # v0.3.0: Portrait/Landscape from the GUI reaches the panel without a restart
@@ -1398,7 +1299,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                         except Exception:
                             pass
                     target_theme, seen_setting, want, changed = _theme_to_draw(
-                        target_theme, seen_setting, _setting_theme(), landscape, current_theme, bad_theme)
+                        target_theme, seen_setting, setting_theme, landscape, current_theme, bad_theme)
                     if changed:
                         try:
                             new_renderer = Renderer(lp_load_theme(_theme_folder(want[0]).resolve()))

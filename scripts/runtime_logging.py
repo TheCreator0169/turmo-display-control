@@ -2,7 +2,6 @@ import sys
 import os
 import traceback
 import threading
-import subprocess
 import time
 import json
 import re
@@ -42,11 +41,10 @@ def log_runtime(component: str, event: str, message: str = "", exc: Optional[Exc
     global _RUNTIME_LOG_FILE
     if not _ENABLED:
         return
-    if _RUNTIME_LOG_FILE is None:
-        init_runtime_log()
-    assert _RUNTIME_LOG_FILE is not None
-    
     try:
+        if _RUNTIME_LOG_FILE is None:  # inside the try: a logs folder that cannot be created must not raise
+            init_runtime_log()
+        assert _RUNTIME_LOG_FILE is not None
         pid = os.getpid()
         thread_name = threading.current_thread().name
         thread_id = threading.get_ident()
@@ -92,25 +90,6 @@ def _continue_in_new_file_if_full():
 def log_exception(component: str, event: str, exc: Exception, **kwargs):
     """Convenience: log an exception with ERROR level."""
     log_runtime(component, event, f"Exception: {exc}", exc=exc, level="ERROR", **kwargs)
-
-def log_callback(component: str, callback_name: str, **kwargs):
-    """Convenience: log a GUI callback invocation."""
-    log_runtime(component, f"CALLBACK_{callback_name}", "GUI callback invoked", level="DEBUG", **kwargs)
-
-def log_worker_start(component: str, cmd: list, **kwargs):
-    """Convenience: log worker process start."""
-    log_runtime(component, "WORKER_START", f"Starting worker: {' '.join(map(str, cmd))}", level="INFO", command=cmd, **kwargs)
-
-def log_worker_result(component: str, cmd: list, returncode: int, stdout: str = "", stderr: str = "", **kwargs):
-    """Convenience: log worker process result."""
-    log_runtime(component, "WORKER_RESULT", f"Worker exited with code {returncode}", level="INFO", 
-                command=cmd, returncode=returncode, 
-                stdout_tail=stdout[-2000:] if stdout else "",
-                stderr_tail=stderr[-2000:] if stderr else "", **kwargs)
-
-def log_com_error(component: str, operation: str, port: str, error: Exception, **kwargs):
-    """Convenience: log COM port errors."""
-    log_runtime(component, "COM_ERROR", f"COM error during {operation} on {port}: {error}", exc=error, level="ERROR", port=port, operation=operation, **kwargs)
 
 def get_runtime_log_path() -> Optional[Path]:
     """Get the current runtime log file path."""
@@ -265,56 +244,6 @@ def install_thread_excepthook():
     threading.Thread.run = wrapped_run
 
 # ============================================================================
-# TKINTER CALLBACK WRAPPER - Captures exceptions in GUI callbacks
-# ============================================================================
-
-def safe_callback(callback, component: str = "GUI", callback_name: str = "unknown"):
-    """Wrap a tkinter callback to catch exceptions and log them."""
-    def wrapper(*args, **kwargs):
-        try:
-            log_callback(component, callback_name, args_count=len(args), kwargs_keys=list(kwargs.keys()))
-            return callback(*args, **kwargs)
-        except Exception as e:
-            log_exception(component, f"CALLBACK_{callback_name}", e, args_count=len(args), kwargs_keys=list(kwargs.keys()))
-            # Show error to user but don't crash
-            try:
-                import tkinter.messagebox as mb
-                mb.showerror("TURMO Error", f"{callback_name} failed: {e}\n\nCheck logs at {get_runtime_log_path()}")
-            except:
-                pass
-            raise
-    return wrapper
-
-# ============================================================================
-# SUBPROCESS WRAPPER - Captures worker stdout/stderr and return codes
-# ============================================================================
-
-def run_worker(cmd: list, component: str = "WORKER", timeout: Optional[float] = None, **popen_kwargs) -> subprocess.CompletedProcess:
-    """Run a worker process with full logging of stdout/stderr/returncode."""
-    log_worker_start(component, cmd)
-    try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **popen_kwargs)
-        log_worker_result(component, cmd, result.returncode, result.stdout or "", result.stderr or "")
-        return result
-    except subprocess.TimeoutExpired as e:
-        log_runtime(component, "WORKER_TIMEOUT", f"Worker timed out after {timeout}s", exc=e, level="ERROR", command=cmd)
-        raise
-    except Exception as e:
-        log_runtime(component, "WORKER_ERROR", f"Worker failed to start", exc=e, level="ERROR", command=cmd)
-        raise
-
-def popen_worker(cmd: list, component: str = "WORKER", **popen_kwargs) -> subprocess.Popen:
-    """Start a worker process with logging."""
-    log_worker_start(component, cmd)
-    try:
-        proc = subprocess.Popen(cmd, **popen_kwargs)
-        log_runtime(component, "WORKER_POPEN", f"Started worker PID {proc.pid}", level="INFO", command=cmd, pid=proc.pid)
-        return proc
-    except Exception as e:
-        log_runtime(component, "WORKER_POPEN_ERROR", f"Failed to start worker", exc=e, level="ERROR", command=cmd)
-        raise
-
-# ============================================================================
 # SELF-TEST
 # ============================================================================
 
@@ -324,11 +253,7 @@ if __name__ == "__main__":
     install_thread_excepthook()
     
     log_runtime("TEST", "INIT", "Runtime logging initialized")
-    log_callback("TEST", "on_button_click", button="test_btn")
-    log_worker_start("TEST", ["echo", "hello"])
-    log_worker_result("TEST", ["echo", "hello"], 0, "hello\n", "")
-    log_com_error("TEST", "open", "COM4", Exception("Access denied"))
-    
+
     # Test exception capture
     try:
         raise ValueError("test error")

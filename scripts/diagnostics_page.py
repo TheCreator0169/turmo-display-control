@@ -102,7 +102,7 @@ class DiagnosticsPage:
         self.diag_log.tag_config("m_err", foreground=PALETTE["crit"])
         self.diag_log.tag_config("m_warn", foreground=PALETTE["warn"])
         self.diag_log.config(state=tk.DISABLED)
-        self._diag_ticks, self._diag_clear_pos, self._diag_err_key = 0, 0, None
+        self._diag_ticks, self._diag_clear_pos, self._diag_err_key, self._diag_log_key = 0, 0, None, None
 
         # Recent errors
         errs, _h = card(right, tr("Recent errors"), tr("Alerts from the runtime log."))
@@ -136,7 +136,6 @@ class DiagnosticsPage:
 
     def _refresh_diagnostics(self):
         import os
-        import psutil
         port = self.port_var.get()
         link = self._link_state()
         if link in LINK_LABELS and self.monitor_status_var.get().startswith("Running"):
@@ -207,12 +206,27 @@ class DiagnosticsPage:
             return []
         return [(when, log_kind(level), message[:70]) for when, level, message in parse_log(text.splitlines(), limit)]
 
+    def _log_stamp(self):
+        """(path, size, mtime, clear point) of the runtime log, or None when it cannot be read. The log views
+        rebuild only when this changes."""
+        path = get_runtime_log_path() if RUNTIME_LOGGING_AVAILABLE else None
+        if path is None:
+            return None
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None  # ok: log file not readable yet
+        return (path, st.st_size, st.st_mtime_ns, self._diag_clear_pos)
+
     def _refresh_diag_log(self):
         if not RUNTIME_LOGGING_AVAILABLE:
             return
         path = get_runtime_log_path()
         if path is None:
             return
+        stamp = self._log_stamp()
+        if stamp is not None and stamp == getattr(self, "_diag_log_key", None):
+            return  # the log has not changed since the last rebuild
         try:
             with open(path, "rb") as f:
                 f.seek(0, 2)
@@ -221,6 +235,7 @@ class DiagnosticsPage:
         except Exception as _e:
             log_swallowed("diagnostics refresh", _e)
             return
+        self._diag_log_key = stamp
         entries = parse_log(text.splitlines())
         at_end = self.diag_log.yview()[1] >= 0.99  # a reader who scrolled up keeps their place
         self.diag_log.config(state=tk.NORMAL)

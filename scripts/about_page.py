@@ -113,24 +113,6 @@ class AboutPage:
         for outer in fits:
             outer._fit()
 
-    def show_about(self):
-        self.show_info(tr("About TURMO"), modal=True, text=
-            "TURMO Display Control\n\n"
-            "USB display monitor for TURMO 3.5\" panel\n"
-            "VID:PID 1A86:5722 | CH340 serial\n\n"
-            "Features:\n"
-            "• Real-time CPU/GPU/RAM/Network/Disk monitoring\n"
-            "• CPU temperature via LibreHardwareMonitor + PawnIO\n"
-            "• NVIDIA GPU monitoring via NVML\n"
-            "• Multiple themes with visual editor\n"
-            "• Portrait & Landscape orientation support\n"
-            "• System tray integration with Windows startup\n"
-            "• Automatic USB detection & reconnection\n"
-            "• Live preview with configurable FPS\n"
-            "• Drag-and-drop theme editor\n"
-            "• Graph sensor customization\n"
-            "• No cloud dependency - fully local")
-
 
     # --- Update (v0.3.4) -------------------------------------------------------------------------------------------
     def _run_in_thread(self, work, done):
