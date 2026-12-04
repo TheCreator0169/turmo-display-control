@@ -55,6 +55,7 @@ import libre_panel.sensors.base
 import libre_panel.sensors.psutil_provider
 import libre_panel.theme.model
 import libre_panel.render.renderer
+from libre_panel.render.renderer import changed_regions
 
 try:
     from libre_panel.devices.serial_link import rgb565
@@ -81,6 +82,8 @@ if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
     PROJECT_ROOT = Path(sys._MEIPASS)
 else:
     PROJECT_ROOT = Path(__file__).resolve().parent.parent
+    if str(PROJECT_ROOT) not in sys.path:  # started as scripts/turmo_runtime.py: `from scripts import ...` needs the root
+        sys.path.append(str(PROJECT_ROOT))
 THEMES_DIR = PROJECT_ROOT / "themes"
 try:
     from scripts import theme_paths  # official themes in THEMES_DIR, the user's in %APPDATA%\TURMO\themes\custom
@@ -152,6 +155,8 @@ class TurmoDisplay:
         self._serial = None
         self._orientation: str | None = None  # "portrait" or "landscape"
         self._shutdown = False
+        self._shown = None  # what the panel holds; None: send the whole frame
+        self._full_at = 0.0
         self.last_error = ""  # why the last send_bitmap returned False (v0.3.8.7): the link logs it with "link lost"
 
     def open(self) -> None:
@@ -197,6 +202,7 @@ class TurmoDisplay:
         self._serial.write(cmd)
         print(f"[DEBUG] Orientation write successful", flush=True)
         self._orientation = orientation
+        self._shown = None
 
     def set_landscape(self, landscape: bool) -> None:
         """Switch orientation while connected: the next frame sends the new orientation command with the new size."""
@@ -219,13 +225,27 @@ class TurmoDisplay:
         orientation = "landscape" if self.landscape else "portrait"
         self.send_orientation(orientation)  # no-op if already set
         started = time.monotonic()
+        # Only the changed boxes go out; a whole frame each minute repairs a glitch.
+        # shortcut: an unchanged picture writes nothing, so an unplug is then seen at the next change or minute.
+        full = self._shown is None or started - self._full_at > 60
+        boxes = [(0, 0, self.W, self.H)] if full else changed_regions(self._shown, image)
+        self._shown = None  # stays None if anything below fails
+        for box in boxes:
+            if not self._send_box(box, rgb565(image.crop(box), "little"), started):
+                return False
+        self._shown = image.copy()
+        if full:
+            self._full_at = started
+        return True
+
+    def _send_box(self, box, pix, started) -> bool:
+        x0, y0, x1, y1 = box
         try:
-            self._serial.write(header(CMD_DISPLAY_BITMAP, 0, 0, self.W - 1, self.H - 1))
+            self._serial.write(header(CMD_DISPLAY_BITMAP, x0, y0, x1 - 1, y1 - 1))
         except serial.SerialTimeoutException:
             self.last_error = f"write timeout sending the frame header after {time.monotonic() - started:.1f}s"
             print("[turmo] write timeout sending header", file=sys.stderr)
             return False
-        pix = rgb565(image, "little")
         chunk_size = self.W * 8  # width * 8 matches libre-panel reference
         chunks = -(-len(pix) // chunk_size)
         for i in range(0, len(pix), chunk_size):

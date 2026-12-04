@@ -147,5 +147,53 @@ class ColourTablesCached(unittest.TestCase):
         self.assertGreaterEqual(st._dim_table.cache_info().hits, 1)
 
 
+class ChangedZonesOnly(unittest.TestCase):
+    def setUp(self):
+        import turmo_runtime as rt
+        self.rt = rt
+        self.disp = rt.TurmoDisplay("COM99", landscape=True)
+        self.disp._serial = mock.Mock()
+        self.disp._orientation = "landscape"
+        self.base = Image.new("RGB", (480, 320))
+        self.changed = self.base.copy()
+        self.changed.paste((255, 255, 255), (100, 50, 120, 60))
+
+    def writes(self, image, ok=True):
+        self.disp._serial.write.reset_mock()
+        self.assertEqual(self.disp.send_bitmap(image), ok)
+        return [c.args[0] for c in self.disp._serial.write.call_args_list]
+
+    def test_full_first_then_only_the_changed_box(self):
+        full = self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 0, 0, 479, 319)
+        first = self.writes(self.base)
+        self.assertEqual(first[0], full)
+        self.assertEqual(sum(map(len, first[1:])), 480 * 320 * 2)
+        self.assertEqual(self.writes(self.base), [])  # nothing changed: nothing sent
+        part = self.writes(self.changed)
+        self.assertEqual(part[0], self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 100, 50, 119, 59))
+        self.assertEqual(b"".join(part[1:]), bytes([255]) * (20 * 10 * 2))
+
+    def test_a_one_level_colour_change_is_sent(self):
+        before = Image.new("RGB", (480, 320), (100, 100, 103))
+        after = before.copy()
+        after.putpixel((7, 9), (100, 100, 104))  # one blue level, a different RGB565 value
+        self.writes(before)
+        self.assertEqual(self.writes(after)[0], self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 7, 9, 7, 9))
+
+    def test_whole_frame_again_after_a_failure_a_turn_or_a_minute(self):
+        full = self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 0, 0, 479, 319)
+        self.writes(self.base)
+        self.disp._serial.write.side_effect = self.rt.serial.SerialException("pulled")
+        with self.assertRaises(self.rt.serial.SerialException):
+            self.disp.send_bitmap(self.changed)  # the header write raises; UsbLink catches it
+        self.disp._serial.write.side_effect = None
+        self.assertEqual(self.writes(self.changed)[0], full)
+        self.disp._full_at -= 61
+        self.assertEqual(self.writes(self.changed)[0], full)
+        self.disp.set_landscape(False)
+        turned = self.writes(Image.new("RGB", (320, 480)))
+        self.assertIn(self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 0, 0, 319, 479), turned)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

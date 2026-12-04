@@ -186,7 +186,9 @@ def changed_regions(previous: Image.Image | None, current: Image.Image, gap: int
 
     x0, y0, x1, y1 = whole
     diff = ImageChops.difference(previous.crop(whole), current.crop(whole))
-    changed = np.asarray(diff.convert("L")) > 0
+    changed = np.asarray(diff) > 0  # TURMO: per channel; an "L" conversion rounds a small colour change to 0
+    if changed.ndim == 3:
+        changed = changed.any(axis=2)
 
     def runs(flags: Any) -> list[tuple[int, int]]:
         found: list[tuple[int, int]] = []

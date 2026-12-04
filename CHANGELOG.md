@@ -3,6 +3,10 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.6 (2026-12-04)
+----------------------
+- Faster screen: only the parts of the picture that changed are sent; the whole picture is sent again once a minute. On the test screen one update went from 1.37 s to about 0.25 s (portrait) and 0.11 s (landscape).
+- Fix: the Monitor started from source can load its theme again (the installed app was not affected).
 v0.3.9.5 (2026-12-03)
 ----------------------
 - Lighter code, same look: about 230 lines fewer (dead code, double redraws, unused texts and helpers removed). The themes and the picture sent to the screen are unchanged, byte for byte.

@@ -7,6 +7,7 @@ The lock holder of a frozen build is named TURMO-Monitor.exe, not python.exe. A 
 holder must keep the lock, or a second Monitor takes it over.
 """
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -90,6 +91,15 @@ class StaleLockRace(unittest.TestCase):
         lock.unlink(missing_ok=True)
         tmp.rmdir()
         self.assertEqual(set(wins), {1})
+
+
+class SourceImports(unittest.TestCase):
+    def test_script_start_can_import_the_scripts_package(self):
+        # `python scripts/turmo_runtime.py` puts only scripts/ on the path; the render path imports `from scripts import ...`
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import turmo_runtime; from scripts import shape_icons"
+        with tempfile.TemporaryDirectory() as elsewhere:
+            run = subprocess.run([sys.executable, "-c", code, str(HERE)], cwd=elsewhere, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr[-600:])
 
 
 if __name__ == "__main__":
