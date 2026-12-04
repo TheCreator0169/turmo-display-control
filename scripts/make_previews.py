@@ -24,7 +24,10 @@ NAMES = ["clean-white", "cyberpunk-neon", "futuristic-hud", "hardware-dashboard"
          "minimal-dark", "rgb-gaming", "custom-blank-canvas",
          "storm-core", "silicon-lab", "core-matrix", "redline",
          "pixel-pet", "daily-silicon", "core-city", "flight-deck", "deep-sonar", "scope-3000", "liquid-loop",
-         "blueprint", "departures", "sunset-drive", "the-hive", "swiss-poster", "amber-hifi"]
+         "blueprint", "departures", "sunset-drive", "the-hive", "swiss-poster", "amber-hifi",
+         "quiet-station", "zen-garden", "hairline", "bauhaus", "e-paper", "quiet-sky",
+         "dot-grid", "silicon-metro", "liftoff", "receipt", "mixtape", "fish-tank",
+         "elements", "chalkboard"]
 SIZES = {"": (480, 320), "-320x480": (320, 480)}  # landscape, portrait
 
 

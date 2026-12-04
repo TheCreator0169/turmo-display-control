@@ -230,6 +230,20 @@ THEME_CATEGORIES = {
     "the-hive": "Tech",
     "swiss-poster": "Clean",
     "amber-hifi": "HUD",
+    "quiet-station": "Clean",
+    "zen-garden": "Light",
+    "hairline": "Clean",
+    "bauhaus": "Light",
+    "e-paper": "Light",
+    "quiet-sky": "Clean",
+    "dot-grid": "Clean",
+    "silicon-metro": "Light",
+    "liftoff": "Gaming",
+    "receipt": "Light",
+    "mixtape": "Clean",
+    "fish-tank": "Gaming",
+    "elements": "Tech",
+    "chalkboard": "Tech",
 }
 GALLERY_CATEGORIES = ("All", "Neon", "Clean", "HUD", "Terminal", "Light", "Tech", "Gaming", "Custom")
 

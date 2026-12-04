@@ -3,6 +3,15 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.12 (2026-12-04)
+----------------------
+- Fourteen new themes, in landscape and portrait: Quiet Station, Zen Garden, Hairline, Bauhaus, E-Paper, Quiet Sky,
+  Dot Grid, Silicon Metro, Liftoff, Receipt, Mixtape, Fish Tank, Elements and Chalkboard.
+
+v0.3.9.11 (2026-12-04)
+----------------------
+- The Gallery keeps its cards instead of building them again: the "All" tab comes back in a few hundredths of a second.
+
 v0.3.9.10 (2026-12-04)
 ----------------------
 - Thirteen new themes, in landscape and portrait: Pixel Pet, The Daily Silicon, Core City, Flight Deck, Deep Sonar,

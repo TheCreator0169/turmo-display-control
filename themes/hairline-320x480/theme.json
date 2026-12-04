@@ -1,0 +1,232 @@
+{
+  "format": "libre-panel-theme/1",
+  "name": "Hairline",
+  "author": "TURMO-OpenSource",
+  "license": "CC0-1.0",
+  "description": "Black, three large thin numbers and hairline bars.",
+  "display": {
+    "model": "turing-3.5",
+    "orientation": "portrait",
+    "width": 320,
+    "height": 480
+  },
+  "palette": {
+    "bg": "#000000",
+    "bg2": "#05060a",
+    "card": "#10141c",
+    "edge": "#2a3140",
+    "text": "#f2f5fa",
+    "muted": "#8d97aa",
+    "accent": "#3aa8ff",
+    "violet": "#8a6bff",
+    "green": "#34e0a1",
+    "track": "#18223c",
+    "line": "#2a3140",
+    "crit": "#ff3b5c"
+  },
+  "font": "builtin:Barlow-Medium",
+  "background": {
+    "color": "@bg2",
+    "image": null
+  },
+  "refresh_ms": 1000,
+  "animation": {
+    "smoothing_ms": 450
+  },
+  "grid": {
+    "columns": 12,
+    "rows": 8,
+    "gap": 8,
+    "margin": 10
+  },
+  "style": {
+    "card": "flat",
+    "radius": 10,
+    "glow": 0.0,
+    "backdrop": "flat",
+    "display_font": "builtin:Barlow-Bold",
+    "text_font": "builtin:Barlow-Medium"
+  },
+  "widgets": [
+    {
+      "type": "image",
+      "id": "bg",
+      "x": 0,
+      "y": 0,
+      "w": 320,
+      "h": 480,
+      "src": "bg.png",
+      "locked": true
+    },
+    {
+      "type": "clock",
+      "id": "clock",
+      "x": 24,
+      "y": 22,
+      "format": "%H:%M",
+      "font_size": 20,
+      "color": "#ffffff",
+      "font": "builtin:Barlow-Medium",
+      "align": "left"
+    },
+    {
+      "type": "clock",
+      "id": "date",
+      "x": 296,
+      "y": 24,
+      "format": "%d %b",
+      "font_size": 14,
+      "color": "#777777",
+      "font": "builtin:Barlow-Medium",
+      "align": "right",
+      "tabular": false
+    },
+    {
+      "type": "text",
+      "id": "l0",
+      "x": 24,
+      "y": 76,
+      "text": "CPU",
+      "font_size": 11,
+      "color": "#777777",
+      "align": "left",
+      "font": "builtin:Barlow-SemiBold",
+      "letter_spacing": 5
+    },
+    {
+      "type": "metric",
+      "id": "v0",
+      "x": 20,
+      "y": 90,
+      "sensor": "cpu.load",
+      "format": "{value:.0f}",
+      "font_size": 80,
+      "color": "#ffffff",
+      "font": "builtin:Barlow-Medium",
+      "align": "left"
+    },
+    {
+      "type": "metric",
+      "id": "s0",
+      "x": 296,
+      "y": 150,
+      "sensor": "cpu.temp",
+      "format": "{value:.0f}{unit}",
+      "font_size": 16,
+      "color": "#777777",
+      "font": "builtin:Barlow-Medium",
+      "align": "right"
+    },
+    {
+      "type": "bar",
+      "id": "b0",
+      "x": 24,
+      "y": 188,
+      "w": 272,
+      "h": 2,
+      "sensor": "cpu.load",
+      "color": "#ffffff",
+      "background": "#222222",
+      "radius": 0,
+      "smooth": true
+    },
+    {
+      "type": "text",
+      "id": "l1",
+      "x": 24,
+      "y": 204,
+      "text": "GPU",
+      "font_size": 11,
+      "color": "#777777",
+      "align": "left",
+      "font": "builtin:Barlow-SemiBold",
+      "letter_spacing": 5
+    },
+    {
+      "type": "metric",
+      "id": "v1",
+      "x": 20,
+      "y": 218,
+      "sensor": "gpu.load",
+      "format": "{value:.0f}",
+      "font_size": 80,
+      "color": "#c9f24d",
+      "font": "builtin:Barlow-Medium",
+      "align": "left"
+    },
+    {
+      "type": "metric",
+      "id": "s1",
+      "x": 296,
+      "y": 278,
+      "sensor": "gpu.temp",
+      "format": "{value:.0f}{unit}",
+      "font_size": 16,
+      "color": "#777777",
+      "font": "builtin:Barlow-Medium",
+      "align": "right"
+    },
+    {
+      "type": "bar",
+      "id": "b1",
+      "x": 24,
+      "y": 316,
+      "w": 272,
+      "h": 2,
+      "sensor": "gpu.load",
+      "color": "#c9f24d",
+      "background": "#222222",
+      "radius": 0,
+      "smooth": true
+    },
+    {
+      "type": "text",
+      "id": "l2",
+      "x": 24,
+      "y": 332,
+      "text": "MEMORY",
+      "font_size": 11,
+      "color": "#777777",
+      "align": "left",
+      "font": "builtin:Barlow-SemiBold",
+      "letter_spacing": 5
+    },
+    {
+      "type": "metric",
+      "id": "v2",
+      "x": 20,
+      "y": 346,
+      "sensor": "mem.load",
+      "format": "{value:.0f}",
+      "font_size": 80,
+      "color": "#ffffff",
+      "font": "builtin:Barlow-Medium",
+      "align": "left"
+    },
+    {
+      "type": "metric",
+      "id": "s2",
+      "x": 296,
+      "y": 406,
+      "sensor": "mem.used",
+      "format": "{value:.1f} GB",
+      "font_size": 16,
+      "color": "#777777",
+      "font": "builtin:Barlow-Medium",
+      "align": "right"
+    },
+    {
+      "type": "bar",
+      "id": "b2",
+      "x": 24,
+      "y": 444,
+      "w": 272,
+      "h": 2,
+      "sensor": "mem.load",
+      "color": "#ffffff",
+      "background": "#222222",
+      "radius": 0,
+      "smooth": true
+    }
+  ]
+}

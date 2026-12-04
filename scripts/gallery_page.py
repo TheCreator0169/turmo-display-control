@@ -115,6 +115,7 @@ class GalleryPage:
                 canvas.yview_scroll(int(-ev.delta / 120), "units")
         canvas.bind_all("<MouseWheel>", gallery_wheel, add="+")
         self._gallery_images = []
+        self._gallery_cards, self._gallery_menu = {}, None  # a rebuilt page (language, mode) starts with no cards
         self._gallery_set_category("All")
 
     def _gallery_set_category(self, category):
@@ -129,9 +130,10 @@ class GalleryPage:
 
     def _gallery_render(self):
         top = self._gallery_canvas.yview()[0]  # keep the scroll position: the page is rebuilt on Apply
-        for child in self._gallery_grid.winfo_children():
-            child.destroy()
-        self._gallery_images = []
+        menu = getattr(self, "_gallery_menu", None)  # it sits on a card, and cards are kept
+        if menu is not None and menu.winfo_exists():
+            menu.destroy()
+        self._gallery_menu, self._gallery_images = None, []
         names = [t for t in self.get_available_themes() if t != "minimal"]
         order = self.settings.theme_order
         declared = {}
@@ -146,14 +148,44 @@ class GalleryPage:
         self._gallery_names, self._gallery_shown = names, shown  # the organize menu moves cards inside these
         for c in range(4):
             self._gallery_grid.columnconfigure(c, weight=1, uniform="gallery")
+        # a card takes about 35 ms to build, so it is kept and only placed again; it is rebuilt when its key changes
+        cards = self.__dict__.setdefault("_gallery_cards", {})  # slug -> (key, card, its pictures)
+        for slug in [s for s in cards if s not in names]:
+            cards.pop(slug)[1].destroy()
+        for _, card, _ in cards.values():
+            card.grid_remove()
         for i, slug in enumerate(shown):
-            card = self._gallery_card(self._gallery_grid, slug)
+            key, hit = self._gallery_key(slug), cards.get(slug)
+            if hit is None or hit[0] != key:
+                if hit is not None:
+                    hit[1].destroy()
+                first = len(self._gallery_images)
+                card = self._gallery_card(self._gallery_grid, slug)
+                cards[slug] = (key, card, self._gallery_images[first:])
+            else:
+                card = hit[1]
+                self._gallery_images += hit[2]
             card.grid(row=i // 4, column=i % 4, sticky="nsew", padx=6, pady=6)
+            tk.Misc.tkraise(card)  # Tab walks the cards in the order shown (a Canvas's own tkraise raises items)
+        if not shown:
+            self._gallery_grid.config(height=1)  # Tk keeps the old height when the last card leaves
         # without this the old scroll position outlives the old, taller content and the page shows nothing
         self._gallery_grid.update_idletasks()
         self._gallery_canvas.configure(scrollregion=self._gallery_canvas.bbox("all"))
         self._gallery_canvas.yview_moveto(top)
         self._gallery_pictures(shown)
+
+    def _gallery_key(self, slug):
+        """What a card shows that can change while the page lives."""
+        def stamp(path):
+            try:
+                return path.stat().st_mtime_ns
+            except OSError:  # ok: no such file
+                return 0
+        own = theme_paths.custom_dir()
+        return (slug == self.settings.theme, self.settings.orientation,
+                stamp(theme_paths.folder(DATA_ROOT / "themes", slug) / "theme.json"),
+                stamp(own / slug / "preview.png"), stamp(own / f"{slug}-320x480" / "preview.png"))
 
     def _gallery_pictures(self, shown):
         """v0.3.0: the user's own themes get their picture drawn when they have none (or an old one); the cards are

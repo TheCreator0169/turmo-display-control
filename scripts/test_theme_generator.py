@@ -107,14 +107,14 @@ class LandscapeThemes(unittest.TestCase):
 
 class PictureThemes(unittest.TestCase):
     def test_both_orientations_ship_their_picture(self):
-        for slug, *_ in g.idea_themes.ALL_THEMES:
+        for slug, *_ in g.calm_themes.ALL_THEMES:
             for suffix, size in (("", (480, 320)), ("-320x480", (320, 480))):
                 doc = load_widgets(slug + suffix)
                 self.assertEqual((doc["display"]["width"], doc["display"]["height"]), size, slug + suffix)
                 self.assertEqual(outside(doc["widgets"], *size), [], slug + suffix)
                 ids = [w["id"] for w in doc["widgets"]]
                 self.assertEqual(len(ids), len(set(ids)), slug + suffix)
-                layout = dict((s, f) for s, _, _, _, f in g.idea_themes.ALL_THEMES)[slug]
+                layout = dict((s, f) for s, _, _, _, f in g.calm_themes.ALL_THEMES)[slug]
                 art, widgets, *extra = layout(*size)
                 self.assertEqual(doc["widgets"], widgets, slug + suffix)
                 for w in widgets:  # every picture a widget names is shipped, at the widget's size

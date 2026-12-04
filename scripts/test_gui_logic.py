@@ -1466,9 +1466,15 @@ class GalleryRender(unittest.TestCase):
         self.assertEqual(obj._gallery_images, made)
 
         made.clear()
+        obj._gallery_render()  # v0.3.9.11: unchanged cards are kept, not built again
+        self.assertEqual(made, [])
+        self.assertEqual(len(obj._gallery_images), 2, "images pile up over renders")
+
+        kept = list(obj._gallery_images)
+        obj.settings.theme = "a"  # applied: only that card is rebuilt, its old picture dropped
         obj._gallery_render()
-        self.assertEqual(len(obj._gallery_images), 2)
-        self.assertEqual(obj._gallery_images, made)
+        self.assertEqual(len(made), 1)
+        self.assertEqual(obj._gallery_images, [kept[0], made[0]])
         obj._gallery_canvas.yview_moveto.assert_called_with(0.4)  # the scroll position survives a re-render
 
 
