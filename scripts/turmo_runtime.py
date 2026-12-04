@@ -528,6 +528,7 @@ _LHM_LAST_FAIL_SIG: str = ""
 # ponytail: helper-based CPU temp - log HELPER_UNAVAILABLE once, bounded by cooldown
 _HELPER_LAST_LOG_TIME: float = 0.0
 _HELPER_UNAVAILABLE_LOGGED: bool = False
+_HELPER_RETRY_AT: float = 0.0  # after a failure, do not ask again before this (time.monotonic)
 
 def _preinit_libre_hardware_monitor():
     """Pre-initialize CLR on main thread before any background threads start.
@@ -818,8 +819,10 @@ def read_cpu_temperature():
     """
     from libre_panel.sensors.base import Reading
     import socket
-    global _HELPER_LAST_LOG_TIME, _HELPER_UNAVAILABLE_LOGGED
+    global _HELPER_LAST_LOG_TIME, _HELPER_UNAVAILABLE_LOGGED, _HELPER_RETRY_AT
 
+    if time.monotonic() < _HELPER_RETRY_AT:  # a silent helper costs the 1 s timeout: not on every frame
+        return {}
     try:
         sock = socket.create_connection(("127.0.0.1", 18234), timeout=1.0)
         try:
@@ -850,6 +853,7 @@ def read_cpu_temperature():
             )
         }
     except Exception as e:
+        _HELPER_RETRY_AT = time.monotonic() + 5.0
         # Bounded logging with phase detection (connect timeout / read timeout / refused / reset)
         exc_type = type(e).__name__
         phase = "unknown"
@@ -1110,6 +1114,12 @@ def cmd_test_image(_args: argparse.Namespace) -> int:
         _release_lock()
 
 
+def loop_pause(interval, started):
+    """Seconds still to wait so one frame starts every `interval`: the work and the send are part of it. Never 0, so
+    a frame slower than the setting does not spin."""
+    return max(0.05, interval - (time.monotonic() - started))
+
+
 def cmd_render_theme(_args: argparse.Namespace) -> int:
     global _disp
     from settings import LinkStatus, SerialTimer, Settings, correct_panel, dim_image, keeps_celsius, renderer_for_unit, temps_in_unit
@@ -1292,6 +1302,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                     time.sleep(0.25)
                     continue
                 link.heartbeat()
+                started = time.monotonic()
                 try:
                     # Merge psutil + NVML readings
                     readings = dict(provider.read())
@@ -1390,7 +1401,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                     print(f"\r[turmo] {line:<44}", end="", flush=True)
                 else:  # the link saw it: state "retrying", logged once, and the loop now retries on a backoff
                     print(f"\nWARN: frame #{tick} not sent, USB link {link.state}", file=sys.stderr)
-                time.sleep(interval)
+                time.sleep(loop_pause(interval, started))
         except KeyboardInterrupt:
             print("\n[turmo] Stopped.")
         return 0

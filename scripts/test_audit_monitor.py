@@ -147,6 +147,23 @@ class ColourTablesCached(unittest.TestCase):
         self.assertGreaterEqual(st._dim_table.cache_info().hits, 1)
 
 
+class LoopPace(unittest.TestCase):
+    def test_the_pause_leaves_out_the_time_already_spent(self):
+        import turmo_runtime as rt
+        with mock.patch.object(rt.time, "monotonic", return_value=100.3):
+            self.assertAlmostEqual(rt.loop_pause(0.5, 100.0), 0.2)
+            self.assertEqual(rt.loop_pause(0.5, 90.0), 0.05)
+
+    def test_a_silent_cpu_helper_is_not_asked_again_for_five_seconds(self):
+        import socket
+        import turmo_runtime as rt
+        with mock.patch.object(rt, "_HELPER_RETRY_AT", 0.0), mock.patch.object(rt, "_HELPER_LAST_LOG_TIME", 1e18),                 mock.patch.object(rt.time, "monotonic", return_value=100.0) as clock,                 mock.patch.object(socket, "create_connection", side_effect=TimeoutError("timed out")) as connect:
+            for now in (100.0, 101.0, 104.9, 105.1):
+                clock.return_value = now
+                self.assertEqual(rt.read_cpu_temperature(), {})
+            self.assertEqual(connect.call_count, 2)
+
+
 class ChangedZonesOnly(unittest.TestCase):
     def setUp(self):
         import turmo_runtime as rt

@@ -3,6 +3,10 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.7 (2026-12-04)
+----------------------
+- The Monitor now follows the refresh setting: the time spent reading and sending is part of the interval, no longer added to it.
+- Fix: when the CPU temperature helper does not answer, it is asked again after 5 seconds instead of holding every frame for 1 second.
 v0.3.9.6 (2026-12-04)
 ----------------------
 - Faster screen: only the parts of the picture that changed are sent; the whole picture is sent again once a minute. On the test screen one update went from 1.37 s to about 0.25 s (portrait) and 0.11 s (landscape).
