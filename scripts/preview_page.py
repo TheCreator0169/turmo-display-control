@@ -307,6 +307,7 @@ class PreviewPage:
                     "gpu.temp": Reading(key="gpu.temp", value=float(temp), unit="\u00b0C", label="GPU temperature"),
                     "gpu.vram_used": Reading(key="gpu.vram_used", value=mem.used / (1024**3), unit="GB", label="VRAM used"),
                     "gpu.vram_total": Reading(key="gpu.vram_total", value=mem.total / (1024**3), unit="GB", label="VRAM total"),
+                    "gpu.vram_load": Reading(key="gpu.vram_load", value=100.0 * mem.used / max(mem.total, 1), unit="%", label="VRAM load"),
                 }
             except Exception as _e:
                 log_swallowed("preview readings", _e)

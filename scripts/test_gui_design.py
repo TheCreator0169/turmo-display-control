@@ -292,15 +292,22 @@ class FontChoice(unittest.TestCase):
 
 class GalleryFilter(unittest.TestCase):
     ALL = ["clean-white", "custom-blank-canvas", "cyberpunk-neon", "futuristic-hud",
-           "hardware-dashboard", "matrix-terminal", "minimal-dark", "rgb-gaming"]
+           "hardware-dashboard", "matrix-terminal", "minimal-dark", "rgb-gaming",
+           "storm-core", "silicon-lab", "core-matrix", "redline",
+           "pixel-pet", "daily-silicon", "core-city", "flight-deck", "deep-sonar", "scope-3000", "liquid-loop",
+           "blueprint", "departures", "sunset-drive", "the-hive", "swiss-poster", "amber-hifi"]
 
     def test_every_official_theme_has_a_category(self):
         for slug in self.ALL:
             self.assertIn(slug, gd.THEME_CATEGORIES)
 
     def test_category_filter(self):
-        self.assertEqual(gd.filter_themes(self.ALL, "Neon"), ["cyberpunk-neon", "rgb-gaming"])
-        self.assertEqual(gd.filter_themes(self.ALL, "Light"), ["clean-white"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Neon"), ["core-city", "cyberpunk-neon", "rgb-gaming", "storm-core",
+                                                           "sunset-drive"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Light"), ["clean-white", "daily-silicon"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Tech"), ["blueprint", "core-matrix", "liquid-loop", "silicon-lab",
+                                                           "the-hive"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Gaming"), ["pixel-pet", "redline"])
 
     def test_user_themes_are_custom_and_deletable_official_ones_are_not(self):
         slugs = self.ALL + ["cyberpunk-neon-copy"]

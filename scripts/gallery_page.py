@@ -92,8 +92,8 @@ class GalleryPage:
         for cat in GALLERY_CATEGORIES:
             btn = RoundedButton(bar, tr(cat), lambda c=cat: self._gallery_set_category(c), bg0, bg2,
                                 PALETTE["muted"], PALETTE["bg3"], (self.ui_font, 10), radius=None,
-                                padx=12, pady=6)
-            btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 0 if cat == GALLERY_CATEGORIES[-1] else 8))
+                                padx=6, pady=6)
+            btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 0 if cat == GALLERY_CATEGORIES[-1] else 6))
             self._gallery_cat_buttons[cat] = btn
         holder = tk.Frame(frame, bg=bg0)
         holder.pack(fill=tk.BOTH, expand=True, padx=24, pady=(0, 24))

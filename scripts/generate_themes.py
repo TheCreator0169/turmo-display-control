@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the 8 TURMO-OpenSource themes as libre-panel-theme/1 JSON for turing-3.5 (480x320).
+"""Generate the 25 TURMO-OpenSource themes as libre-panel-theme/1 JSON for turing-3.5 (480x320).
 
 Each theme is a dict; the same generator emits landscape (480x320) and portrait
 (320x480) variants by transposing the widget grid. Run:  python scripts/generate_themes.py
@@ -13,6 +13,8 @@ ROOT = os.path.dirname(HERE)
 THEMES_DIR = os.path.join(ROOT, "themes")
 sys.path.insert(0, HERE)
 from app_version import TURMO_VERSION  # noqa: E402
+import idea_themes
+import new_themes  # noqa: E402
 
 W, H = 480, 320  # landscape canvas (turing-3.5 native portrait is 320x480)
 
@@ -563,6 +565,7 @@ def main():
     made.append(emit(hardware_dashboard_theme(True), "hardware-dashboard", True, keep=True))
     made.append(emit(blank_canvas_theme(), "custom-blank-canvas", keep=True))
     made.append(emit(blank_canvas_theme(320, 480), "custom-blank-canvas", True, keep=True))
+    made += new_themes.write_all(THEMES_DIR, idea_themes.ALL_THEMES)
     print("wrote %d theme dirs:" % len(made))
     for d in made:
         print("  ", d)

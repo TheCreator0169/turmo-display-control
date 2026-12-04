@@ -203,7 +203,7 @@ def pick_family(available, preferred, fallback="TkDefaultFont"):
     return next((name for name in preferred if name in available), fallback)
 
 
-# Gallery categories: folder name -> category (the eight official themes).
+# Gallery categories: folder name -> category (the official themes).
 THEME_CATEGORIES = {
     "cyberpunk-neon": "Neon",
     "rgb-gaming": "Neon",
@@ -213,8 +213,25 @@ THEME_CATEGORIES = {
     "matrix-terminal": "Terminal",
     "clean-white": "Light",
     "custom-blank-canvas": "Custom",
+    "storm-core": "Neon",
+    "silicon-lab": "Tech",
+    "core-matrix": "Tech",
+    "redline": "Gaming",
+    "pixel-pet": "Gaming",
+    "daily-silicon": "Light",
+    "core-city": "Neon",
+    "flight-deck": "HUD",
+    "deep-sonar": "HUD",
+    "scope-3000": "Terminal",
+    "liquid-loop": "Tech",
+    "blueprint": "Tech",
+    "departures": "Clean",
+    "sunset-drive": "Neon",
+    "the-hive": "Tech",
+    "swiss-poster": "Clean",
+    "amber-hifi": "HUD",
 }
-GALLERY_CATEGORIES = ("All", "Neon", "Clean", "HUD", "Terminal", "Light", "Custom")
+GALLERY_CATEGORIES = ("All", "Neon", "Clean", "HUD", "Terminal", "Light", "Tech", "Gaming", "Custom")
 
 
 def is_custom_theme(slug):

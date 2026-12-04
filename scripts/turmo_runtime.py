@@ -1231,6 +1231,7 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                     "gpu.temp": Reading(key="gpu.temp", value=float(temp), unit="°C", label="GPU temperature"),
                     "gpu.vram_used": Reading(key="gpu.vram_used", value=mem.used / (1024**3), unit="GB", label="VRAM used"),
                     "gpu.vram_total": Reading(key="gpu.vram_total", value=mem.total / (1024**3), unit="GB", label="VRAM total"),
+                    "gpu.vram_load": Reading(key="gpu.vram_load", value=100.0 * mem.used / max(mem.total, 1), unit="%", label="VRAM load"),
                     "gpu.name": Reading(key="gpu.name", value=0.0, unit="", label="GPU name", origin=name),
                 }
                 try:

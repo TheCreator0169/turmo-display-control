@@ -1,0 +1,223 @@
+{
+  "format": "libre-panel-theme/1",
+  "name": "Sunset Drive",
+  "author": "TURMO-OpenSource",
+  "license": "CC0-1.0",
+  "description": "An eighties sunset over a neon grid, with a large clock.",
+  "display": {
+    "model": "turing-3.5",
+    "orientation": "landscape",
+    "width": 480,
+    "height": 320
+  },
+  "palette": {
+    "bg": "#000000",
+    "bg2": "#05060a",
+    "card": "#10141c",
+    "edge": "#2a3140",
+    "text": "#ffffff",
+    "muted": "#8d97aa",
+    "accent": "#3aa8ff",
+    "violet": "#8a6bff",
+    "green": "#34e0a1",
+    "track": "#2a0f52",
+    "line": "#2a3140",
+    "crit": "#ff3b5c"
+  },
+  "font": "builtin:Barlow-Medium",
+  "background": {
+    "color": "@bg2",
+    "image": null
+  },
+  "refresh_ms": 1000,
+  "animation": {
+    "smoothing_ms": 450
+  },
+  "grid": {
+    "columns": 12,
+    "rows": 8,
+    "gap": 8,
+    "margin": 10
+  },
+  "style": {
+    "card": "flat",
+    "radius": 10,
+    "glow": 0.0,
+    "backdrop": "flat",
+    "display_font": "builtin:Barlow-Bold",
+    "text_font": "builtin:Barlow-Medium"
+  },
+  "widgets": [
+    {
+      "type": "image",
+      "id": "bg",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 320,
+      "src": "bg.png",
+      "locked": true
+    },
+    {
+      "type": "clock",
+      "id": "clock",
+      "x": 240,
+      "y": 2,
+      "format": "%H:%M",
+      "font_size": 64,
+      "color": "#ffffff",
+      "font": "builtin:BarlowCondensed-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "clock",
+      "id": "date",
+      "x": 240,
+      "y": 80,
+      "format": "%A %d %B",
+      "font_size": 14,
+      "color": "#ffd1ea",
+      "font": "builtin:Barlow-SemiBold",
+      "align": "center",
+      "tabular": false
+    },
+    {
+      "type": "metric",
+      "id": "cpu",
+      "x": 56,
+      "y": 236,
+      "sensor": "cpu.load",
+      "format": "{value:.0f}%",
+      "font_size": 32,
+      "color": "#ffe95a",
+      "font": "builtin:BarlowCondensed-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "metric",
+      "id": "cpu-s",
+      "x": 56,
+      "y": 276,
+      "sensor": "cpu.temp",
+      "format": "{value:.0f}{unit}",
+      "font_size": 14,
+      "color": "#ff9ad5",
+      "font": "builtin:Barlow-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "bar",
+      "id": "cpu-b",
+      "x": 18,
+      "y": 295,
+      "w": 76,
+      "h": 5,
+      "sensor": "cpu.load",
+      "color": "#ff3fd0",
+      "background": "@track",
+      "radius": 2,
+      "smooth": true,
+      "color2": "#38e1ff"
+    },
+    {
+      "type": "metric",
+      "id": "gpu",
+      "x": 160,
+      "y": 236,
+      "sensor": "gpu.load",
+      "format": "{value:.0f}%",
+      "font_size": 32,
+      "color": "#ffe95a",
+      "font": "builtin:BarlowCondensed-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "metric",
+      "id": "gpu-s",
+      "x": 160,
+      "y": 276,
+      "sensor": "gpu.temp",
+      "format": "{value:.0f}{unit}",
+      "font_size": 14,
+      "color": "#ff9ad5",
+      "font": "builtin:Barlow-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "bar",
+      "id": "gpu-b",
+      "x": 122,
+      "y": 295,
+      "w": 76,
+      "h": 5,
+      "sensor": "gpu.load",
+      "color": "#ff3fd0",
+      "background": "@track",
+      "radius": 2,
+      "smooth": true,
+      "color2": "#38e1ff"
+    },
+    {
+      "type": "metric",
+      "id": "mem",
+      "x": 264,
+      "y": 236,
+      "sensor": "mem.load",
+      "format": "{value:.0f}%",
+      "font_size": 32,
+      "color": "#ffe95a",
+      "font": "builtin:BarlowCondensed-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "metric",
+      "id": "mem-s",
+      "x": 264,
+      "y": 276,
+      "sensor": "mem.used",
+      "format": "{value:.1f} GB",
+      "font_size": 14,
+      "color": "#ff9ad5",
+      "font": "builtin:Barlow-SemiBold",
+      "align": "center"
+    },
+    {
+      "type": "bar",
+      "id": "mem-b",
+      "x": 226,
+      "y": 295,
+      "w": 76,
+      "h": 5,
+      "sensor": "mem.load",
+      "color": "#ff3fd0",
+      "background": "@track",
+      "radius": 2,
+      "smooth": true,
+      "color2": "#38e1ff"
+    },
+    {
+      "type": "metric",
+      "id": "down",
+      "x": 334,
+      "y": 232,
+      "sensor": "net.down",
+      "format": "↓ {value:rate} {value:rate_unit}",
+      "font_size": 17,
+      "color": "#38e1ff",
+      "font": "builtin:Barlow-Bold",
+      "align": "left"
+    },
+    {
+      "type": "metric",
+      "id": "up",
+      "x": 334,
+      "y": 268,
+      "sensor": "net.up",
+      "format": "↑ {value:rate} {value:rate_unit}",
+      "font_size": 17,
+      "color": "#ff9ad5",
+      "font": "builtin:Barlow-Bold",
+      "align": "left"
+    }
+  ]
+}

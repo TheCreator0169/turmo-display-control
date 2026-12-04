@@ -12,10 +12,11 @@ from PIL import Image, ImageChops
 
 DEMO = {"cpu.load": 42.0, "cpu.temp": 61.0, "gpu.load": 18.0, "gpu.temp": 47.0, "mem.load": 55.0,
         "mem.used": 17.6, "mem.total": 32.0, "net.down": 1.2, "net.up": 0.3, "disk.load": 8.0,
-        "gpu.vram_used": 2.4, "gpu.vram_total": 8.0, "gpu.freq": 1800.0}
+        "gpu.vram_used": 2.4, "gpu.vram_total": 8.0, "gpu.freq": 1800.0,
+        "gpu.vram_load": 30.0}
 UNITS = {"cpu.load": "%", "gpu.load": "%", "mem.load": "%", "disk.load": "%", "cpu.temp": "°C", "gpu.temp": "°C",
          "mem.used": "GB", "mem.total": "GB", "gpu.vram_used": "GB", "gpu.vram_total": "GB", "net.down": "MB/s",
-         "net.up": "MB/s", "gpu.freq": "MHz"}
+         "net.up": "MB/s", "gpu.freq": "MHz", "gpu.vram_load": "%"}
 
 
 def demo_snapshot():

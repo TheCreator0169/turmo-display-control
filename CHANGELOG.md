@@ -3,6 +3,21 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.10 (2026-12-04)
+----------------------
+- Thirteen new themes, in landscape and portrait: Pixel Pet, The Daily Silicon, Core City, Flight Deck, Deep Sonar,
+  Scope 3000, Liquid Loop, Blueprint, Departures, Sunset Drive, The Hive, Swiss Poster and Amber Hi-Fi.
+- New reading: video memory used, in percent.
+- Fix: in Fahrenheit, bars and dials of a temperature now use a Fahrenheit scale.
+
+v0.3.9.9 (2026-12-04)
+----------------------
+- Silicon Lab: RAM and VRAM swapped, so RAM is on the CPU side and VRAM on the GPU side.
+
+v0.3.9.8 (2026-12-04)
+----------------------
+- Four new themes, in landscape and portrait: Storm Core, Silicon Lab, Core Matrix and Redline.
+- Two new Gallery categories: Tech and Gaming.
 v0.3.9.7 (2026-12-04)
 ----------------------
 - The Monitor now follows the refresh setting: the time spent reading and sending is part of the interval, no longer added to it.

@@ -196,6 +196,10 @@ def fahrenheit_theme(theme):
         fmt = w.get("format")
         if w.get("type") == "metric" and str(w.get("sensor", "")).endswith(".temp") and isinstance(fmt, str) and fmt.endswith("°"):
             w, changed = {**w, "format": fmt + "F"}, True
+        if w.get("type") in ("bar", "gauge", "graph") and str(w.get("sensor", "")).endswith(".temp"):
+            span = {k: w[k] * 9 / 5 + 32 for k in ("min", "max") if isinstance(w.get(k), (int, float)) and abs(w[k]) < 1e9}
+            if span:  # the reading arrives in °F, so the scale must too
+                w, changed = {**w, **span}, True
         widgets.append(w)
     return replace(theme, widgets=widgets) if changed else theme
 

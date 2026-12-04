@@ -1863,15 +1863,20 @@ class LcdTemperatureUnit(unittest.TestCase):
         for folder in sorted(p for p in themes.iterdir() if (p / "theme.json").is_file()):
             theme = load_theme(folder.resolve())
             temps = [w for w in theme.widgets if str(w.get("sensor", "")).endswith(".temp") and w.get("type") == "metric"]
+            scales = [w for w in theme.widgets if str(w.get("sensor", "")).endswith(".temp")
+                      and w.get("type") in ("bar", "gauge", "graph")]
             f_theme = self.s.fahrenheit_theme(theme)
             for before, after in zip(theme.widgets, f_theme.widgets):
                 if before in temps:
                     self.assertTrue(safe_format(after["format"], 140.0, "°F", "").endswith("°F"), (folder.name, after["format"]))
                     self.assertEqual(safe_format(after["format"], 140.0, "°F", ""), "140°F", folder.name)
                     checked += 1
+                elif before in scales:  # v0.3.9.10: a temperature bar or dial reads °F, so its scale is °F too
+                    self.assertEqual((after["min"], after["max"]),
+                                     (before["min"] * 9 / 5 + 32, before["max"] * 9 / 5 + 32), folder.name)
                 else:
                     self.assertEqual(before, after, folder.name)  # nothing else changes
-            if not temps:
+            if not temps and not scales:
                 self.assertIs(f_theme, theme, folder.name)  # no temperature widget: the same object
             self.assertEqual([w.get("format") for w in theme.widgets], [w.get("format") for w in load_theme(folder.resolve()).widgets])  # input not edited
         self.assertGreaterEqual(checked, 24)  # 6 landscape and 6 portrait themes, CPU and GPU
@@ -1889,6 +1894,8 @@ class LcdTemperatureUnit(unittest.TestCase):
         self.assertGreaterEqual(len(folders), 6)
         for folder in folders:
             theme = load_theme(folder.resolve())
+            if any(str(w.get("sensor", "")).endswith(".temp") and w["type"] in ("bar", "gauge") for w in theme.widgets):
+                continue  # its scale is converted: checked in the test above
             self.assertIs(self.s.fahrenheit_theme(theme), theme, folder.name)  # their {unit} already says F
 
     def test_the_renderer_for_the_unit_is_built_once_per_theme_and_only_for_fahrenheit(self):

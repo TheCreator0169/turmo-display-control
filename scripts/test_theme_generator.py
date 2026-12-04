@@ -3,7 +3,7 @@
 
 Run:  python scripts/test_theme_generator.py
 
-Checks, for the 8 portrait (320x480) and 8 landscape (480x320) themes:
+Checks, for the 8 dashboard themes in each orientation (and the 4 picture themes, PictureThemes):
   * each theme.json declares the right display size;
   * every widget with a box (x, y, w, h) stays inside the display;
   * no two widgets share an id;
@@ -14,6 +14,8 @@ import json
 import os
 import sys
 import unittest
+
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -101,6 +103,26 @@ class LandscapeThemes(unittest.TestCase):
             own = {"custom-blank-canvas": g.blank_canvas_theme, "hardware-dashboard": g.hardware_dashboard_theme}
             want = own[name]()["widgets"] if name in own else expected
             self.assertEqual(load_widgets(name)["widgets"], want, name)
+
+
+class PictureThemes(unittest.TestCase):
+    def test_both_orientations_ship_their_picture(self):
+        for slug, *_ in g.idea_themes.ALL_THEMES:
+            for suffix, size in (("", (480, 320)), ("-320x480", (320, 480))):
+                doc = load_widgets(slug + suffix)
+                self.assertEqual((doc["display"]["width"], doc["display"]["height"]), size, slug + suffix)
+                self.assertEqual(outside(doc["widgets"], *size), [], slug + suffix)
+                ids = [w["id"] for w in doc["widgets"]]
+                self.assertEqual(len(ids), len(set(ids)), slug + suffix)
+                layout = dict((s, f) for s, _, _, _, f in g.idea_themes.ALL_THEMES)[slug]
+                art, widgets, *extra = layout(*size)
+                self.assertEqual(doc["widgets"], widgets, slug + suffix)
+                for w in widgets:  # every picture a widget names is shipped, at the widget's size
+                    if w["type"] == "image":
+                        with Image.open(os.path.join(THEMES, slug + suffix, w["src"])) as picture:
+                            self.assertEqual(picture.size, (w["w"], w["h"]), slug + suffix + " " + w["src"])
+                with Image.open(os.path.join(THEMES, slug + suffix, doc["widgets"][0]["src"])) as picture:
+                    self.assertEqual(picture.size, size, slug + suffix)
 
 
 class GeneratorShape(unittest.TestCase):
