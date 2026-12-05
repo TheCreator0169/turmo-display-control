@@ -27,7 +27,10 @@ NAMES = ["clean-white", "cyberpunk-neon", "futuristic-hud", "hardware-dashboard"
          "blueprint", "departures", "sunset-drive", "the-hive", "swiss-poster", "amber-hifi",
          "quiet-station", "zen-garden", "hairline", "bauhaus", "e-paper", "quiet-sky",
          "dot-grid", "silicon-metro", "liftoff", "receipt", "mixtape", "fish-tank",
-         "elements", "chalkboard"]
+         "elements", "chalkboard",
+         "boot-log", "task-bars", "amber-console", "punch-card", "blue-files", "teletext",
+         "neon-sign", "plasma-rings", "light-tubes", "visor", "mech", "orbit",
+         "herbarium", "server-rack", "hero-sheet", "block-stack", "boss-fight", "versus"]
 SIZES = {"": (480, 320), "-320x480": (320, 480)}  # landscape, portrait
 
 

@@ -5,8 +5,10 @@ Run:  .venv-win\\Scripts\\python.exe scripts\\test_rounded_widgets.py
 """
 import os
 import sys
+import time
 import tkinter as tk
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -502,6 +504,43 @@ class ModalTests(unittest.TestCase):
             self.root.update()
             time.sleep(0.05)
         self.assertIsNone(fake._modal)
+
+
+class CardFlushTests(unittest.TestCase):
+    def test_many_pending_cards_do_not_nest_their_layout_runs(self):
+        """56 Gallery cards: each fit ran the next one inside itself, until the app hung or crashed."""
+        try:
+            root = tk.Tk()
+        except tk.TclError as e:
+            self.skipTest(str(e))
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        depth, deepest, real = [0], [0], tk.Misc.update_idletasks
+
+        def counted(widget):
+            depth[0] += 1
+            deepest[0] = max(deepest[0], depth[0])
+            try:
+                if depth[0] < 20:  # without the guard, stop before the stack does
+                    real(widget)
+            finally:
+                depth[0] -= 1
+
+        with mock.patch.object(tk.Misc, "update_idletasks", counted):
+            cards = []
+            for n in range(60):
+                card = gw.RoundedCard(root, "#101820", "#38414E", "#010203")
+                tk.Label(card.inner, text="card %d" % n).pack()
+                card.pack()
+                cards.append(card)
+            for card in cards:
+                card.after_idle(card._fit)
+            root.update()
+            time.sleep(0.05)
+            root.update()
+        self.assertEqual(deepest[0], 1)
+        for card in cards:
+            self.assertEqual(int(card.cget("height")), card.inner.winfo_reqheight() + 2 * card._inset)
 
 
 if __name__ == "__main__":

@@ -298,18 +298,21 @@ class GalleryFilter(unittest.TestCase):
            "blueprint", "departures", "sunset-drive", "the-hive", "swiss-poster", "amber-hifi",
            "quiet-station", "zen-garden", "hairline", "bauhaus", "e-paper", "quiet-sky",
            "dot-grid", "silicon-metro", "liftoff", "receipt", "mixtape", "fish-tank",
-           "elements", "chalkboard"]
+           "elements", "chalkboard",
+           "boot-log", "task-bars", "amber-console", "punch-card", "blue-files", "teletext",
+           "neon-sign", "plasma-rings", "light-tubes", "visor", "mech", "orbit",
+           "herbarium", "server-rack", "hero-sheet", "block-stack", "boss-fight",
+           "versus"]
 
     def test_every_official_theme_has_a_category(self):
         for slug in self.ALL:
             self.assertIn(slug, gd.THEME_CATEGORIES)
 
     def test_category_filter(self):
-        self.assertEqual(gd.filter_themes(self.ALL, "Neon"), ["core-city", "cyberpunk-neon", "rgb-gaming", "storm-core",
-                                                           "sunset-drive"])
-        self.assertEqual(gd.filter_themes(self.ALL, "Light"), ["bauhaus", "clean-white", "daily-silicon", "e-paper", "receipt", "silicon-metro", "zen-garden"])
-        self.assertEqual(gd.filter_themes(self.ALL, "Tech"), ["blueprint", "chalkboard", "core-matrix", "elements", "liquid-loop", "silicon-lab", "the-hive"])
-        self.assertEqual(gd.filter_themes(self.ALL, "Gaming"), ["fish-tank", "liftoff", "pixel-pet", "redline"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Neon"), ["core-city", "cyberpunk-neon", "light-tubes", "neon-sign", "plasma-rings", "rgb-gaming", "storm-core", "sunset-drive"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Light"), ["bauhaus", "clean-white", "daily-silicon", "e-paper", "herbarium", "receipt", "silicon-metro", "zen-garden"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Tech"), ["blueprint", "chalkboard", "core-matrix", "elements", "liquid-loop", "server-rack", "silicon-lab", "the-hive"])
+        self.assertEqual(gd.filter_themes(self.ALL, "Gaming"), ["block-stack", "boss-fight", "fish-tank", "hero-sheet", "liftoff", "pixel-pet", "redline", "versus"])
 
     def test_user_themes_are_custom_and_deletable_official_ones_are_not(self):
         slugs = self.ALL + ["cyberpunk-neon-copy"]

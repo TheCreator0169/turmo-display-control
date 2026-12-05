@@ -10,6 +10,7 @@ Run: python -c "from scripts.settings import Settings; s = Settings.load(); prin
 from __future__ import annotations
 
 import functools
+import math
 import json
 import os
 import sys
@@ -164,6 +165,30 @@ class Settings:
 
     def visible(self, widget: str) -> bool:
         return bool(self.widgets.get(widget, True))
+
+
+SMOOTH_SECONDS = 0.8  # how softly the LCD follows a reading (63 % of a jump after this long); 0 turns it off
+
+
+def smooth_readings(readings, state, elapsed, tau=SMOOTH_SECONDS):
+    """What the LCD draws: loads, temperatures, clocks and network speeds ease towards each new reading, so a spike
+    is a soft hill on the slow screen. `state` keeps the drawn values between frames; `elapsed` seconds since the last
+    one, so the look does not depend on the frame rate. New dict: the caller keeps the raw readings for its log."""
+    from dataclasses import replace
+    share = 1 - math.exp(-max(0.0, elapsed) / tau) if tau > 0 else 1.0
+    out = dict(readings)
+    for key, reading in readings.items():
+        value = getattr(reading, "value", None)
+        if not ("load" in key or key.endswith((".temp", ".freq", ".down", ".up"))):
+            continue
+        if not isinstance(value, (int, float)) or not math.isfinite(value):
+            state.pop(key, None)  # a missing reading starts again where it comes back
+            continue
+        value = state[key] = state.get(key, value) + (value - state.get(key, value)) * share
+        out[key] = replace(reading, value=value)
+    for key in state.keys() - readings.keys():
+        del state[key]
+    return out
 
 
 def temps_in_unit(readings, history, unit):

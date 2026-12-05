@@ -3,6 +3,18 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.14 (2026-12-04)
+----------------------
+- One more game theme: Versus.
+
+v0.3.9.13 (2026-12-04)
+----------------------
+- Seventeen new themes, in landscape and portrait: Boot Log, Task Bars, Amber Console, Punch Card, Blue Screen Files,
+  Teletext, Neon Sign, Plasma Rings, Light Tubes, Visor, Mech, Orbit, Herbarium, Server Rack, Hero Sheet,
+  Block Stack and Boss Fight.
+- The LCD eases towards each new reading, so a spike no longer jumps on the screen.
+- Fix: with many themes, opening the Gallery could hang or crash the app.
+
 v0.3.9.12 (2026-12-04)
 ----------------------
 - Fourteen new themes, in landscape and portrait: Quiet Station, Zen Garden, Hairline, Bauhaus, E-Paper, Quiet Sky,

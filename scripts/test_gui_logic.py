@@ -2837,5 +2837,42 @@ class LogsSettingsAndWiring(unittest.TestCase):
         self.assertIn('folder / "startup.log"', (here / "gui_common.py").read_text(encoding="utf-8"))
 
 
+class SmoothReadings(unittest.TestCase):
+    def test_a_spike_is_softened_by_time_not_by_frame_count(self):
+        import settings
+        from dataclasses import dataclass
+
+        @dataclass
+        class R:
+            value: object
+
+        def run(steps, dt):
+            state = {}
+            settings.smooth_readings({"cpu.load": R(0.0)}, state, dt, tau=0.8)
+            for _ in range(steps):
+                out = settings.smooth_readings({"cpu.load": R(100.0)}, state, dt, tau=0.8)
+            return out["cpu.load"].value
+
+        self.assertAlmostEqual(run(1, 0.8), run(4, 0.2), places=6)
+        self.assertTrue(60 < run(4, 0.2) < 66)
+
+    def test_raw_values_are_kept_and_a_gap_restarts(self):
+        import settings
+        from dataclasses import dataclass
+
+        @dataclass
+        class R:
+            value: object
+
+        state, raw = {}, {"cpu.load": R(10.0), "mem.used": R(5.0), "gpu.temp": R(40.0)}
+        settings.smooth_readings(raw, state, 0.25)
+        later = {"cpu.load": R(90.0), "mem.used": R(9.0), "gpu.temp": R(None)}
+        out = settings.smooth_readings(later, state, 0.25)
+        self.assertLess(out["cpu.load"].value, 50)
+        self.assertEqual((later["cpu.load"].value, out["mem.used"].value, out["gpu.temp"].value), (90.0, 9.0, None))
+        self.assertNotIn("gpu.temp", state)
+        self.assertEqual(settings.smooth_readings({"gpu.temp": R(70.0)}, state, 0.25)["gpu.temp"].value, 70.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

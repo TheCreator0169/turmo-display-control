@@ -156,6 +156,8 @@ class RoundedCard(tk.Canvas):
     """A card with rounded corners and a border (Tk frames cannot round). Put the content in
     `.inner`; pack or grid the card itself."""
 
+    _flushing = False  # one card at a time runs the pending layout, see _fit
+
     def __init__(self, parent, fill, border, backdrop, radius=16, border_w=1, width=None, hard=False):
         super().__init__(parent, bg=backdrop, highlightthickness=0, bd=0, width=width or 1, height=1)
         self.hard_corners = hard  # True when `backdrop` is a transparent key colour (see _corner_images)
@@ -170,8 +172,19 @@ class RoundedCard(tk.Canvas):
 
     def _fit(self, _event=None):
         """Ask for the size the content needs; the parent's layout may stretch the card beyond it."""
+        if not self.winfo_exists():  # destroyed before its retry came
+            return
         pad = 2 * self._inset
-        self.inner.update_idletasks()  # a requested size is stale until the pending layout has run
+        # update_idletasks runs the other cards' pending fits: nested, they stacked one level per card until the app
+        # hung or crashed (56 Gallery cards). A nested one takes the size as it is and looks again in a moment.
+        if RoundedCard._flushing:
+            self.after(1, self._fit)
+        else:
+            RoundedCard._flushing = True
+            try:
+                self.inner.update_idletasks()  # a requested size is stale until the pending layout has run
+            finally:
+                RoundedCard._flushing = False
         self.configure(height=self.inner.winfo_reqheight() + pad)
         if not self._fixed_width:
             self.configure(width=self.inner.winfo_reqwidth() + pad)

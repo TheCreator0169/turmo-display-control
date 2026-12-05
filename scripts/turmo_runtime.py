@@ -1122,7 +1122,7 @@ def loop_pause(interval, started):
 
 def cmd_render_theme(_args: argparse.Namespace) -> int:
     global _disp
-    from settings import LinkStatus, SerialTimer, Settings, correct_panel, dim_image, keeps_celsius, renderer_for_unit, temps_in_unit
+    from settings import LinkStatus, SerialTimer, Settings, correct_panel, dim_image, keeps_celsius, renderer_for_unit, smooth_readings, temps_in_unit
     settings = Settings.load()
     from runtime_logging import set_enabled as _set_logging
     _set_logging(settings.logging_enabled)
@@ -1284,6 +1284,8 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
         # Accumulate per-sensor history for graph widgets
         _hist: defaultdict[str, list[float]] = defaultdict(list)
         MAX_HIST = 600
+        _soft: dict[str, float] = {}  # the values on the screen, easing towards the readings
+        _soft_at = time.monotonic()
         print(f"[turmo] Live mode — refresh every {interval}s  (Ctrl+C to stop)")
         print(f"[turmo] Reconnect enabled: USB unplug/replug auto-recovers  (lock: {_lock_path()})")
         print(f"[turmo] GPU index: {settings.gpu_index}")
@@ -1310,8 +1312,10 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                     readings.update(read_gpu_nvml(settings.gpu_index))
                     # Add CPU temperature from LibreHardwareMonitor
                     readings.update(read_cpu_temperature())
+                    soft = smooth_readings(readings, _soft, started - _soft_at)  # what is drawn; the log stays raw
+                    _soft_at = started
                     # Feed numeric values into persistent history for graph rendering
-                    for k, r in readings.items():
+                    for k, r in soft.items():
                         if isinstance(r.value, (int, float)):
                             h = _hist[k]
                             h.append(float(r.value))
@@ -1353,8 +1357,8 @@ def cmd_render_theme(_args: argparse.Namespace) -> int:
                                 pass
                     snap = Snapshot(readings=readings, history=dict(_hist))  # Celsius: the log and the console read this
                     unit = "celsius" if celsius_only else live.units.get("temp")  # Settings > Units, hot
-                    shown, shown_hist = temps_in_unit(readings, _hist, unit)
-                    drawn = snap if shown is readings else Snapshot(readings=shown, history=dict(shown_hist))
+                    shown, shown_hist = temps_in_unit(soft, _hist, unit)
+                    drawn = Snapshot(readings=shown, history=dict(shown_hist))
                     frame, _box = renderer_for_unit(renderer, unit, _unit_cache, Renderer).render(drawn)  # Fahrenheit: °F after the number
                     frame = frame.convert("RGB").resize((W, H), Image.LANCZOS)
                     # Brightness slider of the GUI: re-read each frame so a change applies while running
