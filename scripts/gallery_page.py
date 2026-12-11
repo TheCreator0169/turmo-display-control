@@ -2,6 +2,10 @@
 
 from scripts.gui_common import *  # noqa: F401,F403
 from scripts.theme_editor import DEFAULT_THEME  # noqa: E402
+from scripts.gui_widgets import fit_cards  # noqa: E402
+import time  # noqa: E402
+
+GALLERY_SLICE = 0.08  # seconds of card building before the window gets its turn
 
 
 class _SearchQuery:
@@ -129,7 +133,9 @@ class GalleryPage:
         self._gallery_render()
 
     def _gallery_render(self):
-        top = self._gallery_canvas.yview()[0]  # keep the scroll position: the page is rebuilt on Apply
+        if not self._gallery_grid.winfo_exists():  # a pending slice of a page that is gone (language rebuilt)
+            return
+        top =self._gallery_canvas.yview()[0]  # keep the scroll position: the page is rebuilt on Apply
         menu = getattr(self, "_gallery_menu", None)  # it sits on a card, and cards are kept
         if menu is not None and menu.winfo_exists():
             menu.destroy()
@@ -154,14 +160,27 @@ class GalleryPage:
             cards.pop(slug)[1].destroy()
         for _, card, _ in cards.values():
             card.grid_remove()
+        job = self.__dict__.pop("_gallery_job", None)
+        if job is not None:
+            self.root.after_cancel(job)
+        # Cards are built for GALLERY_SLICE at a time: all of them at once froze the window for 1.7 s (v0.3.9.15)
+        started, later = time.perf_counter(), False
+        chunked = self.__dict__.pop("_gallery_more", False)
         for i, slug in enumerate(shown):
             key, hit = self._gallery_key(slug), cards.get(slug)
-            if hit is None or hit[0] != key:
+            stale = hit is None or hit[0] != key
+            if stale and time.perf_counter() - started > GALLERY_SLICE:
+                later, stale = True, False  # next pass; an old card keeps its place until then
+                if hit is None:
+                    continue
+            if stale:
                 if hit is not None:
                     hit[1].destroy()
                 first = len(self._gallery_images)
                 card = self._gallery_card(self._gallery_grid, slug)
                 cards[slug] = (key, card, self._gallery_images[first:])
+                if chunked:
+                    fit_cards(card)  # the page may be hidden: without this the card is 1 px high on the first visit
             else:
                 card = hit[1]
                 self._gallery_images += hit[2]
@@ -173,7 +192,11 @@ class GalleryPage:
         self._gallery_grid.update_idletasks()
         self._gallery_canvas.configure(scrollregion=self._gallery_canvas.bbox("all"))
         self._gallery_canvas.yview_moveto(top)
-        self._gallery_pictures(shown)
+        if later:
+            self._gallery_more = True
+            self._gallery_job = self.root.after(10, self._gallery_render)
+        else:
+            self._gallery_pictures(shown)
 
     def _gallery_key(self, slug):
         """What a card shows that can change while the page lives."""

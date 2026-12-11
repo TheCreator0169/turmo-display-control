@@ -8,7 +8,7 @@ import copy
 import json
 import math
 
-from PIL import Image, ImageChops
+from PIL import ImageChops
 
 DEMO = {"cpu.load": 42.0, "cpu.temp": 61.0, "gpu.load": 18.0, "gpu.temp": 47.0, "mem.load": 55.0,
         "mem.used": 17.6, "mem.total": 32.0, "net.down": 1.2, "net.up": 0.3, "disk.load": 8.0,

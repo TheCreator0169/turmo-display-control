@@ -183,7 +183,8 @@ class AboutPage:
 
         def work(box):
             expected = update_check.fetch_checksum(release)
-            box["path"] = update_check.download(release, tempfile.gettempdir(), expected, progress)
+            # a new empty folder: the installer must not find another program's DLL next to it
+            box["path"] = update_check.download(release, tempfile.mkdtemp(prefix="turmo-update-"), expected, progress)
 
         def show_percent():
             if label.winfo_exists() and not state.get("over"):

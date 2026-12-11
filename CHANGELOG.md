@@ -3,6 +3,14 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.3.9.15 (2026-12-11)
+----------------------
+- The screen no longer freezes for a moment once a minute: it is refreshed a strip at a time.
+- The window no longer freezes for seconds while the Gallery builds its cards (the first opening still takes about 1 s).
+- Security: the CPU temperature helper, which runs as administrator, no longer takes its .NET settings from the user
+  account; the update installer is downloaded into a new empty folder.
+- Fix: a Monitor just stopped could show as running again for a moment.
+
 v0.3.9.14 (2026-12-04)
 ----------------------
 - One more game theme: Versus.

@@ -164,6 +164,18 @@ class LoopPace(unittest.TestCase):
             self.assertEqual(connect.call_count, 2)
 
 
+class ElevatedHelperRuntime(unittest.TestCase):
+    def test_the_user_environment_cannot_move_the_elevated_runtime(self):
+        import os
+        import cpu_temp_helper as helper
+        bad = {"DOTNET_ROOT": "x", "CORECLR_ENABLE_PROFILING": "1", "PYTHONNET_PYDLL": "x.dll", "ProgramFiles": "x"}
+        with mock.patch.dict(os.environ, bad):
+            options = helper.trusted_dotnet()
+            self.assertFalse([k for k in os.environ if k.upper().startswith(helper.DOTNET_ENV)])
+        self.assertTrue(os.path.isfile(os.path.join(options["dotnet_root"], "dotnet.exe")))
+        self.assertTrue(os.path.isfile(options["runtime_config"]))
+
+
 class ChangedZonesOnly(unittest.TestCase):
     def setUp(self):
         import turmo_runtime as rt
@@ -197,15 +209,26 @@ class ChangedZonesOnly(unittest.TestCase):
         self.writes(before)
         self.assertEqual(self.writes(after)[0], self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 7, 9, 7, 9))
 
-    def test_whole_frame_again_after_a_failure_a_turn_or_a_minute(self):
+    def test_the_screen_is_repainted_in_small_bands_within_a_minute(self):
+        self.writes(self.base)
+        rows = set()
+        for _ in range(self.rt.REPAIR_BANDS):
+            self.assertEqual(self.writes(self.base), [])  # not due yet
+            self.disp._band_at -= self.rt.REPAIR_SECONDS / self.rt.REPAIR_BANDS
+            sent = self.writes(self.base)
+            pixels = sum(map(len, sent[1:]))
+            self.assertEqual(pixels, 480 * 320 * 2 // self.rt.REPAIR_BANDS)  # one band, never the whole frame
+            rows.add(sent[0])
+        expected = {self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 0, 20 * i, 479, 20 * i + 19) for i in range(16)}
+        self.assertEqual(rows, expected)  # together they cover every row
+
+    def test_whole_frame_again_after_a_failure_or_a_turn(self):
         full = self.rt.header(self.rt.CMD_DISPLAY_BITMAP, 0, 0, 479, 319)
         self.writes(self.base)
         self.disp._serial.write.side_effect = self.rt.serial.SerialException("pulled")
         with self.assertRaises(self.rt.serial.SerialException):
             self.disp.send_bitmap(self.changed)  # the header write raises; UsbLink catches it
         self.disp._serial.write.side_effect = None
-        self.assertEqual(self.writes(self.changed)[0], full)
-        self.disp._full_at -= 61
         self.assertEqual(self.writes(self.changed)[0], full)
         self.disp.set_landscape(False)
         turned = self.writes(Image.new("RGB", (320, 480)))

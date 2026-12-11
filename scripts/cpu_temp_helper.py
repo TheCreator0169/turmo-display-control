@@ -88,6 +88,23 @@ def _pawnio_info():
     return present, state
 
 
+# The helper runs elevated, but its environment is the user's: these would let any program of the user choose where
+# .NET (and so the code that runs as admin) is loaded from.
+DOTNET_ENV = ("DOTNET_", "CORECLR_", "COR_", "COMPLUS_", "PYTHONNET_")
+
+
+def trusted_dotnet():
+    """Drop those variables and return load options the user cannot move: the machine's dotnet folder (from HKLM) and
+    the runtime config shipped next to the DLLs (the default one is written to %TEMP%)."""
+    import winreg
+    for name in list(os.environ):
+        if name.upper().startswith(DOTNET_ENV):
+            del os.environ[name]
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion") as key:
+        root = os.path.join(winreg.QueryValueEx(key, "ProgramFilesDir")[0], "dotnet")
+    return {"dotnet_root": root, "runtime_config": os.path.join(find_lhm_dir(), "turmo.runtimeconfig.json")}
+
+
 def init_lhm():
     """Load LHM via coreclr. Returns (Computer, lhm_dir) or (None, None)."""
     lhm_dir = find_lhm_dir()
@@ -97,7 +114,7 @@ def init_lhm():
     if lhm_dir not in sys.path:
         sys.path.append(lhm_dir)
     import pythonnet
-    pythonnet.load("coreclr")
+    pythonnet.load("coreclr", **trusted_dotnet())
     import clr
     for lib in ("LibreHardwareMonitorLib", "DiskInfoToolkit"):
         dll = os.path.join(lhm_dir, lib + ".dll")
@@ -253,6 +270,8 @@ def serve():
     except OSError as e:
         _log(f"port {PORT} already bound: {e}")
         stop.set()
+        updater.join(timeout=5.0)  # leaving while it reads the sensors crashed .NET
+        computer.Close()
         return 1
     sock.listen(5)
     _log(f"serving on {HOST}:{PORT} pid={os.getpid()}")

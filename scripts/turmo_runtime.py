@@ -74,6 +74,7 @@ from PIL import Image, ImageDraw, ImageFont
 VID = 0x1A86
 PID = 0x5722
 BAUD = 115200
+REPAIR_BANDS, REPAIR_SECONDS = 16, 60  # the screen is repainted whole, a band at a time
 TURING_SIZE = (320, 480)   # portrait
 LANDSCAPE_SIZE = (480, 320)
 
@@ -156,7 +157,7 @@ class TurmoDisplay:
         self._orientation: str | None = None  # "portrait" or "landscape"
         self._shutdown = False
         self._shown = None  # what the panel holds; None: send the whole frame
-        self._full_at = 0.0
+        self._band, self._band_at = 0, 0.0  # the next repair band, and when the last one went
         self.last_error = ""  # why the last send_bitmap returned False (v0.3.8.7): the link logs it with "link lost"
 
     def open(self) -> None:
@@ -225,17 +226,23 @@ class TurmoDisplay:
         orientation = "landscape" if self.landscape else "portrait"
         self.send_orientation(orientation)  # no-op if already set
         started = time.monotonic()
-        # Only the changed boxes go out; a whole frame each minute repairs a glitch.
-        # shortcut: an unchanged picture writes nothing, so an unplug is then seen at the next change or minute.
-        full = self._shown is None or started - self._full_at > 60
-        boxes = [(0, 0, self.W, self.H)] if full else changed_regions(self._shown, image)
+        # Only the changed boxes go out. A glitch on the panel is repaired by repainting one band at a time, the whole
+        # screen in a minute: one whole frame each minute froze the screen for 1.4 s (measured, v0.3.9.15).
+        full = self._shown is None
+        boxes = [(0, 0, self.W, self.H)] if full else list(changed_regions(self._shown, image))
+        repair = not full and started - self._band_at >= REPAIR_SECONDS / REPAIR_BANDS
+        if repair:
+            y0, y1 = (self.H * n // REPAIR_BANDS for n in (self._band, self._band + 1))
+            boxes.append((0, y0, self.W, y1))
         self._shown = None  # stays None if anything below fails
         for box in boxes:
             if not self._send_box(box, rgb565(image.crop(box), "little"), started):
                 return False
         self._shown = image.copy()
         if full:
-            self._full_at = started
+            self._band, self._band_at = 0, started
+        elif repair:
+            self._band, self._band_at = (self._band + 1) % REPAIR_BANDS, started
         return True
 
     def _send_box(self, box, pix, started) -> bool:

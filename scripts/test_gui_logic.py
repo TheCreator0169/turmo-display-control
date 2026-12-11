@@ -1478,6 +1478,43 @@ class GalleryRender(unittest.TestCase):
         obj._gallery_canvas.yview_moveto.assert_called_with(0.4)  # the scroll position survives a re-render
 
 
+class IgnoredPids(unittest.TestCase):
+    def test_a_failed_process_list_does_not_forget_the_stopped_monitor(self):
+        obj = make_app()
+        obj._ignored_pids = {4242}
+        with patch_everywhere("_process_rows", mock.Mock(side_effect=OSError("busy"))):
+            obj._scan_monitor_state()
+        self.assertEqual(obj._ignored_pids, {4242})
+
+
+class GalleryRenderSlices(unittest.TestCase):
+    def test_many_cards_are_built_in_slices_so_the_window_keeps_answering(self):
+        import scripts.gallery_page as gallery
+        obj = make_app()
+        obj._gallery_images = []
+        obj._gallery_grid, obj._gallery_canvas = mock.Mock(name="grid"), mock.Mock(name="canvas")
+        obj._gallery_canvas.yview.return_value = (0.0, 1.0)
+        obj._gallery_category, obj._gallery_query = "All", Var("")
+        obj.get_available_themes = lambda: list("abcdef")
+        obj.settings = mock.Mock(theme_order=[])
+        obj.root = mock.Mock(name="root")
+        clock, made = [0.0], []
+
+        def card(_parent, slug):
+            clock[0] += 0.035  # what one card costs
+            made.append(slug)
+            return mock.Mock(name=slug)
+
+        obj._gallery_card = card
+        with mock.patch.object(gallery.time, "perf_counter", side_effect=lambda: clock[0]), \
+                mock.patch.object(gallery, "fit_cards"):
+            obj._gallery_render()
+            self.assertEqual(made, ["a", "b", "c"], "one slice, not all of them")
+            self.assertEqual(obj.root.after.call_args.args[0], 10)
+            obj._gallery_render()  # the scheduled pass
+        self.assertEqual(made, list("abcdef"))
+
+
 class GalleryApplyRestart(unittest.TestCase):
     def _app(self, status):
         obj = make_app()

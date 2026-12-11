@@ -2002,11 +2002,12 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
             "$ErrorActionPreference = 'Stop'\n"
             f"$action = '{q(action)}'; $src = '{q(src)}'; $user = '{q(user)}'\n"
             "$task = 'TURMO CpuTemp Helper'\n"
-            "$dst = Join-Path $env:ProgramFiles 'TURMO\\CpuTempHelper'\n"
+            "$pf = [Environment]::GetFolderPath('ProgramFiles')\n"  # not $env: the user can change it
+            "$dst = Join-Path $pf 'TURMO\\CpuTempHelper'\n"
             "try {\n"
             "  if ($action -eq 'install') {\n"
             "    $full = [IO.Path]::GetFullPath($src).TrimEnd('\\') + '\\'\n"
-            "    if (-not $full.StartsWith($env:ProgramFiles.TrimEnd('\\') + '\\', [StringComparison]::OrdinalIgnoreCase)) { throw \"source not under Program Files: $src\" }\n"
+            "    if (-not $full.StartsWith($pf.TrimEnd('\\') + '\\', [StringComparison]::OrdinalIgnoreCase)) { throw \"source not under Program Files: $src\" }\n"
             "    New-Item -ItemType Directory -Force -Path $dst | Out-Null\n"
             "    robocopy $src $dst /MIR /NJH /NJS /NFL /NDL | Out-Null\n"
             "    if ($LASTEXITCODE -ge 8) { throw \"robocopy failed: $LASTEXITCODE\" }\n"
@@ -2076,7 +2077,11 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         user = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}"
         script = self._helper_admin_script(action, src, user)
         enc = base64.b64encode(script.encode("utf-16-le")).decode()
-        ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe",
+        # the full path: a bare name is looked for in the current folder first, and this one runs as admin
+        system32 = ctypes.create_unicode_buffer(260)  # asked to Windows: %SystemRoot% is the user's to change
+        ctypes.windll.kernel32.GetSystemDirectoryW(system32, 260)
+        powershell = os.path.join(system32.value, r"WindowsPowerShell\v1.0\powershell.exe")
+        ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", powershell,
             f"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {enc}",
             None, 0)
         if ret > 32:
@@ -2349,7 +2354,8 @@ class TurmoApp(AboutPage, GraphPage, PreviewPage, DiagnosticsPage, GalleryPage, 
         except Exception as _e:
             log_swallowed("monitor state process list", _e)
             pids = []
-        self._ignored_pids &= set(pids)  # a PID we stopped is forgotten once it has really exited
+        else:  # not after a failed read: a Monitor just stopped would show as running again
+            self._ignored_pids &= set(pids)  # a PID we stopped is forgotten once it has really exited
         if self.monitor_process is not None and self.monitor_process.poll() is not None:
             self._report_monitor_exit()
         own = self.monitor_process is not None and self.monitor_process.poll() is None
