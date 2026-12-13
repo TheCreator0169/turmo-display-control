@@ -1,0 +1,13 @@
+[package]
+name = "turmo-monitor"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+ab_glyph = "0.2.33"
+png = "0.18.1"
+serde_json = "1.0.157"
+tiny-skia = "0.12.0"
+
+[build-dependencies]
+embed-resource = "3"

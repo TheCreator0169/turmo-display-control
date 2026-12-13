@@ -1,0 +1,12 @@
+[package]
+name = "turmo-helper"
+version = "4.0.0"
+edition = "2024"
+
+[dependencies]
+serde_json = "1.0.157"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

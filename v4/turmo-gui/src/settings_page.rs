@@ -1,0 +1,280 @@
+//! Settings page: a section list on the left, one card of rows on the right (same sections as the Python page
+//! that the Rust Monitor honours: Display, Screen colour, Units, CPU temperature, Port).
+use super::*;
+
+const SECTIONS: [(&str, &str); 7] = [
+    ("Display", "Orientation and refresh rate of the 3.5″ screen."),
+    ("Screen colour", "Match the screen's colours to the previews. Changes reach the running display at once."),
+    ("Units", "How values are written on the display."),
+    ("CPU temperature", "Helper that reads the CPU sensor."),
+    ("Port", "Fix the COM port of the display."),
+    ("Startup", "How TURMO starts and what the close button does."),
+    ("Language", "Language of this window."),
+];
+const HELPER_ADDR: &str = "127.0.0.1:18234";
+const CTRL_W: f32 = 270.0;
+
+#[derive(Default)]
+pub struct SettingsUi {
+    pub section: usize,
+    gain: [f32; 3],
+    gain_hold: Option<Instant>,
+    port: String,
+    port_init: bool,
+    helper: Option<bool>,
+    helper_polled: Option<Instant>,
+    /// Language offered by a tile, waiting for the answer to the confirmation.
+    ask_lang: Option<&'static str>,
+}
+
+/// Is the elevated CPU helper answering on its local port?
+pub(crate) fn helper_up() -> bool {
+    let Ok(addr) = HELPER_ADDR.parse() else { return false };
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+}
+
+/// iOS-style switch; true when clicked this frame.
+pub fn toggle(ui: &mut egui::Ui, on: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(40.0, 22.0), Sense::click());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, CornerRadius::same(11), if on { c_cyan() } else { c_bg3() });
+    let x = if on { rect.max.x - 11.0 } else { rect.min.x + 11.0 };
+    p.circle_filled(Pos2::new(x, rect.center().y), 8.0, if on { c_on_accent() } else { c_muted() });
+    resp.clicked()
+}
+
+/// A setting row: title and description on the left, the control on the right.
+fn row(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) { row_raw(ui, tr(title), tr(desc), control) }
+
+/// Same, for texts that are already translated (built with `trf`).
+fn row_raw(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(2.0);
+    ui.separator();
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width((ui.available_width() - CTRL_W - 16.0).max(160.0));
+            ui.label(egui::RichText::new(title).size(14.0).strong());
+            ui.label(egui::RichText::new(desc).size(12.0).color(c_muted()));
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| control(ui));
+    });
+}
+
+/// Reads settings.json as a JSON object (empty when missing).
+pub fn raw() -> Value {
+    std::fs::read_to_string(settings::path()).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_else(|| json!({}))
+}
+
+/// Sets `key.sub` in settings.json and keeps the rest of `key`.
+pub fn save_nested(key: &str, sub: &str, value: Value) -> String {
+    let mut obj = raw().get(key).and_then(Value::as_object).cloned().unwrap_or_default();
+    obj.insert(sub.into(), value);
+    save_setting(key, Value::Object(obj))
+}
+
+impl App {
+    pub fn settings_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let (_, st, ..) = self.snapshot();
+        let ui_state = &mut self.settings_ui;
+        if !ui_state.port_init { ui_state.port = st.port.clone(); ui_state.port_init = true; }
+        if ui_state.gain_hold.is_none_or(|t| t.elapsed() > Duration::from_millis(1500)) { ui_state.gain = st.gain.map(|g| g as f32); }
+        if ui_state.section == 3 && ui_state.helper_polled.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+            ui_state.helper = Some(helper_up());
+            ui_state.helper_polled = Some(Instant::now());
+        }
+        header(ui, "Settings", "Global configuration, the USB display and system preferences.");
+        let bottom = ui.cursor().min.y + ui.available_height();
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(190.0, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(190.0);
+                for (i, (name, _)) in SECTIONS.iter().enumerate() {
+                    let on = self.settings_ui.section == i;
+                    let b = egui::Button::new(egui::RichText::new(tr(name)).size(13.5).color(if on { c_text() } else { c_muted() }))
+                        .fill(if on { c_bg3() } else { Color32::TRANSPARENT }).stroke(Stroke::NONE).min_size(Vec2::new(ui.available_width(), 34.0));
+                    if ui.add(b).clicked() { self.settings_ui.section = i; }
+                }
+            });
+            gap(ui);
+            ui.vertical(|ui| {
+                card_to(ui, bottom, |ui| {
+                    let (name, sub) = SECTIONS[self.settings_ui.section];
+                    ui.label(egui::RichText::new(tr(name)).size(16.0).strong());
+                    ui.label(egui::RichText::new(tr(sub)).size(12.0).color(c_muted()));
+                    match self.settings_ui.section {
+                        0 => self.section_display(ui, &st),
+                        1 => self.section_colour(ui, &st),
+                        2 => self.section_units(ui, &st),
+                        3 => self.section_helper(ui),
+                        4 => self.section_port(ui, &st),
+                        5 => self.section_startup(ui),
+                        _ => self.section_language(ui),
+                    }
+                });
+            });
+        });
+        self.language_confirm(ctx);
+    }
+
+    fn section_language(&mut self, ui: &mut egui::Ui) {
+        row(ui, "Language", "Language of this window.", |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for (code, name) in i18n::LANGS.into_iter().rev() { // the row lays its controls out right to left
+                    if chip(ui, name, i18n::code() == code, 92.0) && i18n::code() != code { self.settings_ui.ask_lang = Some(code); }
+                }
+            });
+        });
+    }
+
+    /// The question is written in the language that is offered; the language changes only on Yes (as in v3).
+    fn language_confirm(&mut self, ctx: &egui::Context) {
+        let Some(code) = self.settings_ui.ask_lang else { return };
+        let (title, question, yes, no) = i18n::prompt(code);
+        let mut choice = 0; // 1 = no, 2 = yes
+        let m = egui::Modal::new(egui::Id::unique("confirm-language")).show(ctx, |ui| {
+            ui.set_width(320.0);
+            ui.label(egui::RichText::new(title).size(16.0).strong());
+            ui.add_space(6.0);
+            ui.label(question);
+            ui.add_space(12.0);
+            ui.columns(2, |b| {
+                if b[0].add(egui::Button::new(centred(egui::RichText::new(no))).min_size(Vec2::new(b[0].available_width(), BTN_BIG))).clicked() { choice = 1; }
+                let fill = egui::Button::new(centred(egui::RichText::new(yes).strong().color(c_on_accent()))).fill(c_cyan()).min_size(Vec2::new(b[1].available_width(), BTN_BIG));
+                if b[1].add(fill).clicked() { choice = 2; }
+            });
+        });
+        if choice == 0 && m.should_close() { choice = 1; }
+        if choice == 0 { return; }
+        self.settings_ui.ask_lang = None;
+        if choice == 2 {
+            i18n::set(code);
+            *self.note.lock().unwrap() = save_setting("language", json!(code));
+            crate::guilog::line(&format!("language: {code}"));
+        }
+    }
+
+    fn section_display(&mut self, ui: &mut egui::Ui, st: &Settings) {
+        ui.add_space(4.0);
+        self.display_controls(ui, st, false); // brightness lives on Monitor, Live Preview and the tray panel
+    }
+
+    fn section_colour(&mut self, ui: &mut egui::Ui, st: &Settings) {
+        row(ui, "Colour correction", "Evens out the screen's blue-heavy greys. Off sends the picture unchanged.", |ui| {
+            if toggle(ui, st.color_correction) { self.save("color_correction", json!(!st.color_correction)); }
+        });
+        let mut changed = false;
+        for (i, (title, desc)) in [("Red", "Less red makes whites bluer."), ("Green", "Less green makes whites pinker."), ("Blue", "Less blue makes whites warmer.")].into_iter().enumerate() {
+            row(ui, title, desc, |ui| {
+                ui.spacing_mut().slider_width = 170.0;
+                let r = ui.add(egui::Slider::new(&mut self.settings_ui.gain[i], 70.0..=130.0).integer().suffix(" %"));
+                if r.dragged() { self.settings_ui.gain_hold = Some(Instant::now()); }
+                if r.drag_stopped() || (r.changed() && !r.dragged()) { self.settings_ui.gain_hold = Some(Instant::now()); changed = true; }
+            });
+        }
+        if changed {
+            let g = self.settings_ui.gain.map(|v| v.round() as i64);
+            self.save("color_gain", json!({"r": g[0], "g": g[1], "b": g[2]}));
+        }
+        row(ui, "Reset colours", "Back to 100% for red, green and blue.", |ui| {
+            if small_btn(ui, "Reset").clicked() {
+                self.settings_ui.gain = [100.0; 3];
+                self.settings_ui.gain_hold = Some(Instant::now());
+                self.save("color_gain", json!({"r": 100, "g": 100, "b": 100}));
+            }
+        });
+    }
+
+    fn section_units(&mut self, ui: &mut egui::Ui, st: &Settings) {
+        let units = raw().get("units").cloned().unwrap_or(Value::Null);
+        let cur = |k: &str, d: &str| units.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
+        let temp = if st.fahrenheit { "fahrenheit" } else { "celsius" }.to_string();
+        let rows: [(&str, &str, &str, String, [(&str, &str); 2]); 3] = [
+            ("Temperature", "Celsius or Fahrenheit.", "temp", temp, [("celsius", "Celsius"), ("fahrenheit", "Fahrenheit")]),
+            ("Clock", "12 or 24 hour clock.", "clock", cur("clock", "24h"), [("12h", "12 h"), ("24h", "24 h")]),
+            ("Data", "Automatic or manual data units.", "data", cur("data", "auto"), [("auto", "Auto"), ("manual", "Manual")]),
+        ];
+        for (title, desc, key, now, opts) in rows {
+            row(ui, title, desc, |ui| {
+                ui.horizontal(|ui| {
+                    if let Some(v) = segmented(ui, &now, &opts) { *self.note.lock().unwrap() = save_nested("units", key, json!(v)); }
+                });
+            });
+        }
+    }
+
+    fn section_helper(&mut self, ui: &mut egui::Ui) {
+        let txt = match self.settings_ui.helper {
+            Some(true) => trf("Helper: running ({addr})", &[("addr", HELPER_ADDR)]),
+            Some(false) => tr("Helper: not running").to_string(),
+            None => tr("Helper: checking…").to_string(),
+        };
+        row_raw(ui, tr("Temperature helper"), &txt, |ui| {
+            if small_btn(ui, "Check again").clicked() { self.settings_ui.helper = Some(helper_up()); self.settings_ui.helper_polled = Some(Instant::now()); }
+        });
+        row(ui, "Install or remove", "The elevated scheduled task is set up by the installer, not from this window.", |ui| {
+            ui.add_enabled(false, egui::Button::new(tr("Enable CPU temperature")));
+        });
+        row(ui, "PawnIO driver", "Needed by the helper on some CPUs.", |ui| {
+            if small_btn(ui, "Get PawnIO (pawnio.eu)").clicked() {
+                let _ = std::process::Command::new("cmd").args(["/C", "start", "", "https://pawnio.eu"]).creation_flags(NO_WINDOW).spawn();
+            }
+        });
+    }
+
+    fn section_startup(&mut self, ui: &mut egui::Ui) {
+        let (cur, ours) = (startup::current(), startup::command());
+        let on = cur.is_some() && cur == ours;
+        let desc = match &cur {
+            None => tr("Off.").to_string(),
+            Some(_) if on => tr("On: opens hidden in the tray and starts the Monitor.").to_string(),
+            Some(c) => trf("Another entry starts: {c}. Switching on replaces it.", &[("c", c)]),
+        };
+        row_raw(ui, tr("Start with Windows"), &desc, |ui| {
+            if toggle(ui, on) {
+                *self.note.lock().unwrap() = match startup::set(!on) {
+                    Ok(()) => tr(if on { "Startup disabled." } else { "Startup enabled." }).into(),
+                    Err(e) => e,
+                };
+            }
+        });
+        for (key, title, desc, dflt) in [
+            ("close_to_tray", "Hide to tray on close", "The close button sends the window to the tray. Off: it quits TURMO.", true),
+            ("autostart_monitor", "Start Monitor when TURMO opens", "Brings the display up as soon as the window opens.", false),
+        ] {
+            let on = raw().get(key).and_then(Value::as_bool).unwrap_or(dflt);
+            row(ui, title, desc, |ui| { if toggle(ui, on) { *self.note.lock().unwrap() = save_setting(key, json!(!on)); } });
+        }
+    }
+
+    fn section_port(&mut self, ui: &mut egui::Ui, st: &Settings) {
+        row(ui, "COM port override", "Empty means automatic detection.", |ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut self.settings_ui.port).desired_width(150.0).hint_text("auto"));
+            if r.lost_focus() {
+                let p = self.settings_ui.port.trim().to_string();
+                if p != st.port { self.save("port", json!(p)); }
+                self.settings_ui.port = p;
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_save_keeps_the_other_keys() {
+        let _g = crate::theme_editor::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("turmo-gui-test-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("TURMO")).unwrap();
+        std::fs::write(dir.join("TURMO").join("settings.json"), r#"{"theme":"x","units":{"temp":"celsius","clock":"24h"}}"#).unwrap();
+        unsafe { std::env::set_var("APPDATA", &dir) };
+        save_nested("units", "temp", json!("fahrenheit"));
+        save_nested("color_gain", "r", json!(90));
+        let v = raw();
+        assert_eq!((v["theme"].as_str(), v["units"]["temp"].as_str(), v["units"]["clock"].as_str(), v["color_gain"]["r"].as_i64()),
+                   (Some("x"), Some("fahrenheit"), Some("24h"), Some(90)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

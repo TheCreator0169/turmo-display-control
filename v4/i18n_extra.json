@@ -1,0 +1,694 @@
+{
+ "Monitor started.": [
+  "Moniteur démarré.",
+  "Monitor iniciado."
+ ],
+ "The Monitor is not running.": [
+  "Le Moniteur n'est pas lancé.",
+  "O Monitor não está em execução."
+ ],
+ "Monitor stopped.": [
+  "Moniteur arrêté.",
+  "Monitor parado."
+ ],
+ "Monitor did not answer: stopped by force.": [
+  "Le Moniteur n'a pas répondu : arrêté de force.",
+  "O Monitor não respondeu: parado à força."
+ ],
+ "Cannot stop the Monitor.": [
+  "Impossible d'arrêter le Moniteur.",
+  "Não foi possível parar o Monitor."
+ ],
+ "Stop the Monitor first: the port is in use.": [
+  "Arrêtez d'abord le Moniteur : le port est utilisé.",
+  "Pare primeiro o Monitor: a porta está em uso."
+ ],
+ "Test image sent.": [
+  "Image de test envoyée.",
+  "Imagem de teste enviada."
+ ],
+ "settings.json is not an object: left untouched.": [
+  "settings.json n'est pas un objet : laissé intact.",
+  "settings.json não é um objeto: deixado intacto."
+ ],
+ "No Pictures folder.": [
+  "Pas de dossier Images.",
+  "Sem pasta Imagens."
+ ],
+ "This page is not available yet.": [
+  "Cette page n'est pas encore disponible.",
+  "Esta página ainda não está disponível."
+ ],
+ "Desktop app": [
+  "Application de bureau",
+  "Aplicação de ambiente de trabalho"
+ ],
+ "auto": [
+  "auto",
+  "auto"
+ ],
+ "No preview yet.": [
+  "Pas encore d'aperçu.",
+  "Ainda sem pré-visualização."
+ ],
+ "none found": [
+  "aucun trouvé",
+  "nenhuma encontrada"
+ ],
+ "Scan the registry for TURMO screens": [
+  "Chercher les écrans TURMO dans le registre",
+  "Procurar ecrãs TURMO no registo"
+ ],
+ "No Monitor output yet (only warnings and errors are logged here).": [
+  "Pas encore de sortie du Moniteur (seuls les avertissements et erreurs sont consignés ici).",
+  "Ainda sem saída do Monitor (só avisos e erros são registados aqui)."
+ ],
+ "A Monitor already runs (PID {pid}).": [
+  "Un Moniteur tourne déjà (PID {pid}).",
+  "Já há um Monitor em execução (PID {pid})."
+ ],
+ "Cannot start the Monitor: {e}": [
+  "Impossible de démarrer le Moniteur : {e}",
+  "Não foi possível iniciar o Monitor: {e}"
+ ],
+ "Test image failed (exit {code}). See monitor_stderr.txt.": [
+  "Échec de l'image de test (code {code}). Voir monitor_stderr.txt.",
+  "Falha na imagem de teste (código {code}). Veja monitor_stderr.txt."
+ ],
+ "Cannot run the test image: {e}": [
+  "Impossible de lancer l'image de test : {e}",
+  "Não foi possível executar a imagem de teste: {e}"
+ ],
+ "Cannot save {key}: {e}": [
+  "Impossible d'enregistrer {key} : {e}",
+  "Não foi possível guardar {key}: {e}"
+ ],
+ "Saved {path}": [
+  "Enregistré : {path}",
+  "Guardado: {path}"
+ ],
+ "Cannot save the picture: {e}": [
+  "Impossible d'enregistrer l'image : {e}",
+  "Não foi possível guardar a imagem: {e}"
+ ],
+ "Found: {ports}": [
+  "Trouvé : {ports}",
+  "Encontrado: {ports}"
+ ],
+ "Reconnecting": [
+  "Reconnexion",
+  "A voltar a ligar"
+ ],
+ "Detected": [
+  "Détecté",
+  "Detetado"
+ ],
+ "No Monitor log yet.": [
+  "Pas encore de journal du Moniteur.",
+  "Ainda sem registo do Monitor."
+ ],
+ "No Documents folder.": [
+  "Pas de dossier Documents.",
+  "Sem pasta Documentos."
+ ],
+ "answering": [
+  "répond",
+  "a responder"
+ ],
+ "not answering": [
+  "ne répond pas",
+  "não responde"
+ ],
+ "Empties the view; the log file stays": [
+  "Vide l'affichage ; le fichier journal reste",
+  "Esvazia a vista; o ficheiro de registo fica"
+ ],
+ "No error in the recent part of the Monitor log.": [
+  "Aucune erreur dans la partie récente du journal du Moniteur.",
+  "Nenhum erro na parte recente do registo do Monitor."
+ ],
+ "{p}: the Monitor is stopped": [
+  "{p} : le Moniteur est arrêté",
+  "{p}: o Monitor está parado"
+ ],
+ "Could not export the logs: {e}": [
+  "Impossible d'exporter les journaux : {e}",
+  "Não foi possível exportar os registos: {e}"
+ ],
+ "🔍  Search themes…": [
+  "🔍  Rechercher des thèmes…",
+  "🔍  Procurar temas…"
+ ],
+ "No theme matches.": [
+  "Aucun thème ne correspond.",
+  "Nenhum tema corresponde."
+ ],
+ "Rendering…": [
+  "Rendu en cours…",
+  "A renderizar…"
+ ],
+ "Open it in the Theme Editor": [
+  "L'ouvrir dans l'éditeur de thèmes",
+  "Abrir no editor de temas"
+ ],
+ "Open a copy in the Theme Editor": [
+  "Ouvrir une copie dans l'éditeur de thèmes",
+  "Abrir uma cópia no editor de temas"
+ ],
+ "Delete this theme?": [
+  "Supprimer ce thème ?",
+  "Eliminar este tema?"
+ ],
+ "The active theme cannot be deleted.": [
+  "Le thème actif ne peut pas être supprimé.",
+  "O tema ativo não pode ser eliminado."
+ ],
+ "“{slug}” is not a custom theme name.": [
+  "« {slug} » n'est pas un nom de thème personnalisé.",
+  "“{slug}” não é um nome de tema personalizado."
+ ],
+ "“{slug}” is not in your custom themes folder.": [
+  "« {slug} » n'est pas dans votre dossier de thèmes personnalisés.",
+  "“{slug}” não está na sua pasta de temas personalizados."
+ ],
+ "Could not move the theme to the Recycle Bin (code {code}).": [
+  "Impossible de déplacer le thème vers la Corbeille (code {code}).",
+  "Não foi possível mover o tema para a Reciclagem (código {code})."
+ ],
+ "Applied {slug}  ·  {result}": [
+  "{slug} appliqué  ·  {result}",
+  "{slug} aplicado  ·  {result}"
+ ],
+ "“{name}” (landscape and portrait) goes to the Recycle Bin. You can restore it from there.": [
+  "« {name} » (paysage et portrait) va dans la Corbeille. Vous pouvez l'y restaurer.",
+  "“{name}” (horizontal e vertical) vai para a Reciclagem. Pode restaurá-lo de lá."
+ ],
+ "Deleted {slug} (Recycle Bin)": [
+  "{slug} supprimé (Corbeille)",
+  "{slug} eliminado (Reciclagem)"
+ ],
+ "Built-in themes cannot be changed. Only your own themes can be edited.": [
+  "Les thèmes intégrés ne peuvent pas être modifiés. Seuls vos propres thèmes sont modifiables.",
+  "Os temas incluídos não podem ser alterados. Só os seus próprios temas podem ser editados."
+ ],
+ "This theme draws no graph.": [
+  "Ce thème ne dessine aucun graphique.",
+  "Este tema não desenha nenhum gráfico."
+ ],
+ "A default graph keeps its name": [
+  "Un graphique par défaut garde son nom",
+  "Um gráfico predefinido mantém o nome"
+ ],
+ "Built-in theme: duplicate it in the Gallery first": [
+  "Thème intégré : dupliquez-le d'abord dans la Galerie",
+  "Tema incluído: duplique-o primeiro na Galeria"
+ ],
+ "Select a graph; the default graphs stay": [
+  "Sélectionnez un graphique ; les graphiques par défaut restent",
+  "Selecione um gráfico; os gráficos predefinidos ficam"
+ ],
+ "Discard the edits": [
+  "Annuler les modifications",
+  "Descartar as alterações"
+ ],
+ "Built-in theme: read only. Only your own themes can be edited.": [
+  "Thème intégré : lecture seule. Seuls vos propres thèmes sont modifiables.",
+  "Tema incluído: só de leitura. Só os seus próprios temas podem ser editados."
+ ],
+ "Graphs saved in “{dir}”. The Monitor picks them up by itself.": [
+  "Graphiques enregistrés dans « {dir} ». Le Moniteur les reprend tout seul.",
+  "Gráficos guardados em “{dir}”. O Monitor apanha-os sozinho."
+ ],
+ "Theme folder: {dir}": [
+  "Dossier du thème : {dir}",
+  "Pasta do tema: {dir}"
+ ],
+ "Helper: checking…": [
+  "Assistant : vérification…",
+  "Auxiliar: a verificar…"
+ ],
+ "Off.": [
+  "Désactivé.",
+  "Desativado."
+ ],
+ "On: opens hidden in the tray and starts the Monitor.": [
+  "Activé : s'ouvre masqué dans la zone de notification et démarre le Moniteur.",
+  "Ativado: abre oculto na área de notificação e inicia o Monitor."
+ ],
+ "Helper: running ({addr})": [
+  "Assistant : en marche ({addr})",
+  "Auxiliar: em execução ({addr})"
+ ],
+ "Another entry starts: {c}. Switching on replaces it.": [
+  "Une autre entrée démarre : {c}. L'activer la remplace.",
+  "Outra entrada inicia: {c}. Ativar substitui-a."
+ ],
+ "No custom theme yet.": [
+  "Pas encore de thème personnalisé.",
+  "Ainda sem tema personalizado."
+ ],
+ "No widget yet. Click a tile above to add one.": [
+  "Pas encore de widget. Cliquez sur une tuile ci-dessus pour en ajouter un.",
+  "Ainda sem widget. Clique num mosaico acima para adicionar um."
+ ],
+ "Move up": [
+  "Monter",
+  "Subir"
+ ],
+ "Move down": [
+  "Descendre",
+  "Descer"
+ ],
+ "Zoom": [
+  "Zoom",
+  "Zoom"
+ ],
+ "Select a widget on the canvas or in the list to edit it.": [
+  "Sélectionnez un widget sur le canevas ou dans la liste pour le modifier.",
+  "Selecione um widget na tela ou na lista para o editar."
+ ],
+ "A theme named “{slug}” already exists. Pick another name.": [
+  "Un thème nommé « {slug} » existe déjà. Choisissez un autre nom.",
+  "Já existe um tema com o nome “{slug}”. Escolha outro nome."
+ ],
+ "Saved “{slug}” in the custom themes folder.": [
+  "« {slug} » enregistré dans le dossier des thèmes personnalisés.",
+  "“{slug}” guardado na pasta de temas personalizados."
+ ],
+ "IN THIS THEME ({n})": [
+  "DANS CE THÈME ({n})",
+  "NESTE TEMA ({n})"
+ ],
+ "This theme has no {o} version.": [
+  "Ce thème n'a pas de version {o}.",
+  "Este tema não tem versão {o}."
+ ],
+ "1 s": [
+  "1 s",
+  "1 s"
+ ],
+ "2 s": [
+  "2 s",
+  "2 s"
+ ],
+ "12 h": [
+  "12 h",
+  "12 h"
+ ],
+ "24 h": [
+  "24 h",
+  "24 h"
+ ],
+ "250 ms": [
+  "250 ms",
+  "250 ms"
+ ],
+ "500 ms": [
+  "500 ms",
+  "500 ms"
+ ],
+ "°C": [
+  "°C",
+  "°C"
+ ],
+ "°F": [
+  "°F",
+  "°F"
+ ],
+ "NET ↑": [
+  "RÉSEAU ↑",
+  "REDE ↑"
+ ],
+ "ACTIVE SENSORS": [
+  "CAPTEURS ACTIFS",
+  "SENSORES ATIVOS"
+ ],
+ "ACTIVE THEME": [
+  "THÈME ACTIF",
+  "TEMA ATIVO"
+ ],
+ "Alerts from the Monitor's log.": [
+  "Alertes du journal du Moniteur.",
+  "Alertas do registo do Monitor."
+ ],
+ "Auto": [
+  "Auto",
+  "Auto"
+ ],
+ "Automatic USB detection and reconnection": [
+  "Détection et reconnexion USB automatiques",
+  "Deteção e religação USB automáticas"
+ ],
+ "Built-in themes are protected; create your own in the editor": [
+  "Les thèmes intégrés sont protégés ; créez les vôtres dans l'éditeur",
+  "Os temas incluídos estão protegidos; crie os seus no editor"
+ ],
+ "Built-in themes cannot be changed": [
+  "Les thèmes intégrés ne peuvent pas être modifiés",
+  "Os temas incluídos não podem ser alterados"
+ ],
+ "Celsius": [
+  "Celsius",
+  "Celsius"
+ ],
+ "Fahrenheit": [
+  "Fahrenheit",
+  "Fahrenheit"
+ ],
+ "Check again": [
+  "Revérifier",
+  "Verificar novamente"
+ ],
+ "CONFIGURATION": [
+  "CONFIGURATION",
+  "CONFIGURAÇÃO"
+ ],
+ "Copy the Monitor log to Documents": [
+  "Copier le journal du Moniteur dans Documents",
+  "Copiar o registo do Monitor para Documentos"
+ ],
+ "CPU helper": [
+  "Assistant CPU",
+  "Auxiliar do CPU"
+ ],
+ "CPU temperature through the elevated helper (Intel for now)": [
+  "Température du CPU via l'assistant élevé (Intel pour l'instant)",
+  "Temperatura do CPU através do auxiliar elevado (só Intel por agora)"
+ ],
+ "DEVICE STATUS": [
+  "ÉTAT DE L'APPAREIL",
+  "ESTADO DO DISPOSITIVO"
+ ],
+ "DISPLAY": [
+  "ÉCRAN",
+  "ECRÃ"
+ ],
+ "Draw frames again": [
+  "Redessiner les images",
+  "Desenhar as imagens novamente"
+ ],
+ "Draws the active theme with live readings, without touching the LCD.": [
+  "Dessine le thème actif avec les mesures en direct, sans toucher à l'écran LCD.",
+  "Desenha o tema ativo com as leituras em direto, sem tocar no LCD."
+ ],
+ "English": [
+  "English",
+  "English"
+ ],
+ "Français": [
+  "Français",
+  "Français"
+ ],
+ "Português": [
+  "Português",
+  "Português"
+ ],
+ "FEATURES": [
+  "FONCTIONNALITÉS",
+  "FUNCIONALIDADES"
+ ],
+ "Freeze the picture": [
+  "Figer l'image",
+  "Congelar a imagem"
+ ],
+ "GRAPHS IN THE THEME": [
+  "GRAPHIQUES DU THÈME",
+  "GRÁFICOS NO TEMA"
+ ],
+ "HARDWARE": [
+  "MATÉRIEL",
+  "HARDWARE"
+ ],
+ "Install or remove": [
+  "Installer ou retirer",
+  "Instalar ou remover"
+ ],
+ "LCD PREVIEW": [
+  "APERÇU LCD",
+  "PRÉ-VISUALIZAÇÃO LCD"
+ ],
+ "Live preview with a configurable frame rate": [
+  "Aperçu en direct avec une cadence d'images réglable",
+  "Pré-visualização em direto com taxa de imagens configurável"
+ ],
+ "MAIN GRAPH": [
+  "GRAPHIQUE PRINCIPAL",
+  "GRÁFICO PRINCIPAL"
+ ],
+ "Manual": [
+  "Manuel",
+  "Manual"
+ ],
+ "Match the screen's colours to the previews. Changes reach the running display at once.": [
+  "Accorde les couleurs de l'écran avec les aperçus. Les changements arrivent aussitôt sur l'écran.",
+  "Ajusta as cores do ecrã às pré-visualizações. As alterações chegam logo ao ecrã em funcionamento."
+ ],
+ "MONITOR CONTROL": [
+  "CONTRÔLE DU MONITEUR",
+  "CONTROLO DO MONITOR"
+ ],
+ "MONITOR LOG": [
+  "JOURNAL DU MONITEUR",
+  "REGISTO DO MONITOR"
+ ],
+ "Move it to the Recycle Bin": [
+  "Le déplacer dans la Corbeille",
+  "Mover para a Reciclagem"
+ ],
+ "Needed by the helper on some CPUs.": [
+  "Nécessaire à l'assistant sur certains processeurs.",
+  "Necessário ao auxiliar em alguns processadores."
+ ],
+ "New theme: saved as “{slug}”.": [
+  "Nouveau thème : enregistré sous « {slug} ».",
+  "Tema novo: guardado como “{slug}”."
+ ],
+ "No cloud dependency: fully local": [
+  "Aucune dépendance au cloud : entièrement local",
+  "Sem dependência da nuvem: totalmente local"
+ ],
+ "No documented device command yet": [
+  "Pas encore de commande documentée pour l'appareil",
+  "Ainda sem comando documentado para o dispositivo"
+ ],
+ "NVIDIA GPU readings through NVML": [
+  "Mesures du GPU NVIDIA via NVML",
+  "Leituras do GPU NVIDIA através do NVML"
+ ],
+ "Open the Gallery": [
+  "Ouvrir la Galerie",
+  "Abrir a Galeria"
+ ],
+ "Open the Theme Editor": [
+  "Ouvrir l'éditeur de thèmes",
+  "Abrir o editor de temas"
+ ],
+ "Open TURMO when you sign in to Windows.": [
+  "Ouvre TURMO à l'ouverture de session Windows.",
+  "Abre o TURMO ao iniciar sessão no Windows."
+ ],
+ "Processes and threads that monitor and render.": [
+  "Processus et threads qui surveillent et dessinent.",
+  "Processos e threads que monitorizam e desenham."
+ ],
+ "QUICK SETTINGS": [
+  "RÉGLAGES RAPIDES",
+  "DEFINIÇÕES RÁPIDAS"
+ ],
+ "QUICK THEME": [
+  "THÈME RAPIDE",
+  "TEMA RÁPIDO"
+ ],
+ "RAM LOAD": [
+  "CHARGE RAM",
+  "CARGA DA RAM"
+ ],
+ "Real-time CPU, GPU, RAM, network and disk readings": [
+  "Mesures CPU, GPU, RAM, réseau et disque en temps réel",
+  "Leituras de CPU, GPU, RAM, rede e disco em tempo real"
+ ],
+ "Reset the USB link": [
+  "Réinitialiser la liaison USB",
+  "Repor a ligação USB"
+ ],
+ "RGB pattern; the port must be free": [
+  "Motif RVB ; le port doit être libre",
+  "Padrão RGB; a porta tem de estar livre"
+ ],
+ "Save the last frame as a PNG in Pictures": [
+  "Enregistrer la dernière image en PNG dans Images",
+  "Guardar a última imagem como PNG em Imagens"
+ ],
+ "Send the RGB test pattern (the port must be free)": [
+  "Envoyer le motif de test RVB (le port doit être libre)",
+  "Enviar o padrão de teste RGB (a porta tem de estar livre)"
+ ],
+ "Start from the blank canvas": [
+  "Partir du canevas vierge",
+  "Começar da tela em branco"
+ ],
+ "Startup": [
+  "Démarrage",
+  "Arranque"
+ ],
+ "STATE": [
+  "ÉTAT",
+  "ESTADO"
+ ],
+ "The elevated scheduled task is set up by the installer, not from this window.": [
+  "La tâche planifiée élevée est mise en place par l'installateur, pas depuis cette fenêtre.",
+  "A tarefa agendada elevada é criada pelo instalador, não a partir desta janela."
+ ],
+ "Themes in portrait and landscape, with a visual editor": [
+  "Thèmes en portrait et en paysage, avec un éditeur visuel",
+  "Temas na vertical e na horizontal, com editor visual"
+ ],
+ "TURMO Display Control": [
+  "TURMO Display Control",
+  "TURMO Display Control"
+ ],
+ "UNITS": [
+  "UNITÉS",
+  "UNIDADES"
+ ],
+ "Use this theme": [
+  "Utiliser ce thème",
+  "Usar este tema"
+ ],
+ "Write the theme to your custom themes folder": [
+  "Écrire le thème dans votre dossier de thèmes personnalisés",
+  "Gravar o tema na sua pasta de temas personalizados"
+ ],
+ "Your own themes are saved in your profile and run on the LCD": [
+  "Vos propres thèmes sont enregistrés dans votre profil et s'affichent sur l'écran LCD",
+  "Os seus próprios temas são guardados no seu perfil e correm no LCD"
+ ],
+ "Colour": [
+  "Couleur",
+  "Cor"
+ ],
+ "Outline": [
+  "Contour",
+  "Contorno"
+ ],
+ "Save to theme ●": [
+  "Enregistrer dans le thème ●",
+  "Guardar no tema ●"
+ ],
+ "Nothing to save": [
+  "Rien à enregistrer",
+  "Nada para guardar"
+ ],
+ "X": [
+  "X",
+  "X"
+ ],
+ "Y": [
+  "Y",
+  "Y"
+ ],
+ "W": [
+  "L",
+  "L"
+ ],
+ "H": [
+  "H",
+  "A"
+ ],
+ "px": [
+  "px",
+  "px"
+ ],
+ "Keep the theme": [
+  "Garder le thème",
+  "Manter o tema"
+ ],
+ "Copy this widget": [
+  "Copier ce widget",
+  "Copiar este widget"
+ ],
+ "Remove this widget": [
+  "Retirer ce widget",
+  "Remover este widget"
+ ],
+ "Warning": [
+  "Avertissement",
+  "Aviso"
+ ],
+ "Corner radius": [
+  "Rayon des coins",
+  "Raio dos cantos"
+ ],
+ "Duplicate": [
+  "Dupliquer",
+  "Duplicar"
+ ],
+ "Font size": [
+  "Taille de police",
+  "Tamanho do tipo de letra"
+ ],
+ "Outline width": [
+  "Épaisseur du contour",
+  "Largura do contorno"
+ ],
+ "Position": [
+  "Position",
+  "Posição"
+ ],
+ "Size": [
+  "Taille",
+  "Tamanho"
+ ],
+ "Size and stroke": [
+  "Taille et trait",
+  "Tamanho e traço"
+ ],
+ "Thickness": [
+  "Épaisseur",
+  "Espessura"
+ ],
+ "Range and history": [
+  "Plage et historique",
+  "Intervalo e histórico"
+ ],
+ "Orientation and refresh rate of the 3.5″ screen.": [
+  "Orientation et fréquence de rafraîchissement de l'écran de 3,5″.",
+  "Orientação e taxa de atualização da tela de 3,5″."
+ ],
+ "How TURMO starts and what the close button does.": [
+  "Comment TURMO démarre et ce que fait le bouton de fermeture.",
+  "Como o TURMO inicia e o que o botão de fechar faz."
+ ],
+ "Hide to tray on close": [
+  "Réduire dans la zone de notification à la fermeture",
+  "Ocultar na área de notificação ao fechar"
+ ],
+ "The close button sends the window to the tray. Off: it quits TURMO.": [
+  "Le bouton de fermeture envoie la fenêtre dans la zone de notification. Désactivé : il quitte TURMO.",
+  "O botão de fechar envia a janela para a área de notificação. Desativado: sai do TURMO."
+ ],
+ "Start Monitor when TURMO opens": [
+  "Démarrer le Moniteur à l'ouverture de TURMO",
+  "Iniciar o Monitor ao abrir o TURMO"
+ ],
+ "Brings the display up as soon as the window opens.": [
+  "Allume l'écran dès l'ouverture de la fenêtre.",
+  "Liga a tela assim que a janela abre."
+ ],
+ "Last frame written to the screen": [
+  "Dernière image écrite sur l'écran",
+  "Último quadro escrito na tela"
+ ],
+ "Written in Rust: one small native app, no runtime to install": [
+  "Écrit en Rust : une petite application native, aucun runtime à installer",
+  "Escrito em Rust: um pequeno aplicativo nativo, sem runtime para instalar"
+ ],
+ "GPU-accelerated interface": [
+  "Interface accélérée par le GPU",
+  "Interface acelerada por GPU"
+ ],
+ "Separate Monitor process: the display keeps running while the window is in the tray": [
+  "Processus Moniteur séparé : l'écran continue de tourner quand la fenêtre est dans la zone de notification",
+  "Processo Monitor separado: a tela continua funcionando com a janela na área de notificação"
+ ]
+}

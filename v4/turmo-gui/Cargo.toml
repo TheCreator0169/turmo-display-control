@@ -1,0 +1,13 @@
+﻿[package]
+name = "turmo-gui"
+version = "4.1.0"
+edition = "2024"
+
+[dependencies]
+turmo-monitor = { path = "../turmo-monitor" }
+serde_json = "1.0.157"
+eframe = "0.38.0"
+png = "0.18.1"
+
+[build-dependencies]
+embed-resource = "3"

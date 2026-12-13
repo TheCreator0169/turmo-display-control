@@ -1,0 +1,236 @@
+[
+{
+"key": "cpu.load",
+"value": 37,
+"unit": "%",
+"label": "CPU load"
+},
+{
+"key": "gpu.load",
+"value": 62,
+"unit": "%",
+"label": "GPU load"
+},
+{
+"key": "mem.load",
+"value": 48,
+"unit": "%",
+"label": "Memory usage"
+},
+{
+"key": "cpu.temp",
+"value": 54,
+"unit": "°C",
+"label": "CPU temperature"
+},
+{
+"key": "gpu.temp",
+"value": 61,
+"unit": "°C",
+"label": "GPU temperature"
+},
+{
+"key": "net.down",
+"value": 2400000.0,
+"unit": "B/s",
+"label": "Network download"
+},
+{
+"key": "net.up",
+"value": 310000.0,
+"unit": "B/s",
+"label": "Network upload"
+},
+{
+"key": "disk.read",
+"value": 3000000.0,
+"unit": "B/s",
+"label": "Disk read"
+},
+{
+"key": "disk.write",
+"value": 1500000.0,
+"unit": "B/s",
+"label": "Disk write"
+},
+{
+"key": "battery.load",
+"value": 80,
+"unit": "%",
+"label": "Battery"
+},
+{
+"key": "battery.state",
+"text": "On battery",
+"unit": "",
+"label": "Battery"
+},
+{
+"key": "battery.left",
+"value": 9600,
+"unit": "s",
+"label": "Battery time left"
+},
+{
+"key": "power.watts",
+"value": 142.6,
+"unit": "W",
+"label": "Power"
+},
+{
+"key": "power.today",
+"value": 2.84,
+"unit": "kWh",
+"label": "Energy today"
+},
+{
+"key": "power.month",
+"value": 61.2,
+"unit": "kWh",
+"label": "Energy this month"
+},
+{
+"key": "power.today.cost",
+"value": 0.85,
+"unit": "€",
+"label": "Cost today"
+},
+{
+"key": "power.month.cost",
+"value": 18.36,
+"unit": "€",
+"label": "Cost this month"
+},
+{
+"key": "sys.uptime",
+"value": 279720,
+"unit": "s",
+"label": "Uptime"
+},
+{
+"key": "cpu.name",
+"text": "AMD Ryzen 7 5800X 8-Core Processor",
+"unit": "",
+"label": "CPU"
+},
+{
+"key": "gpu.name",
+"text": "NVIDIA GeForce RTX 4060",
+"unit": "",
+"label": "GPU"
+},
+{
+"key": "mem.name",
+"text": "DDR4-3200 32 GB",
+"unit": "",
+"label": "Memory"
+},
+{
+"key": "cpu.pcore.1.load",
+"value": 22,
+"unit": "%",
+"label": "Core 1"
+},
+{
+"key": "cpu.pcore.2.load",
+"value": 61,
+"unit": "%",
+"label": "Core 2"
+},
+{
+"key": "cpu.pcore.3.load",
+"value": 9,
+"unit": "%",
+"label": "Core 3"
+},
+{
+"key": "cpu.pcore.4.load",
+"value": 48,
+"unit": "%",
+"label": "Core 4"
+},
+{
+"key": "cpu.core.1.load",
+"value": 20,
+"unit": "%",
+"label": "Thread 1"
+},
+{
+"key": "cpu.core.2.load",
+"value": 25,
+"unit": "%",
+"label": "Thread 2"
+},
+{
+"key": "cpu.core.3.load",
+"value": 60,
+"unit": "%",
+"label": "Thread 3"
+},
+{
+"key": "cpu.core.4.load",
+"value": 63,
+"unit": "%",
+"label": "Thread 4"
+},
+{
+"key": "cpu.core.5.load",
+"value": 8,
+"unit": "%",
+"label": "Thread 5"
+},
+{
+"key": "cpu.core.6.load",
+"value": 10,
+"unit": "%",
+"label": "Thread 6"
+},
+{
+"key": "cpu.core.7.load",
+"value": 45,
+"unit": "%",
+"label": "Thread 7"
+},
+{
+"key": "cpu.core.8.load",
+"value": 52,
+"unit": "%",
+"label": "Thread 8"
+},
+{
+"key": "disk.1.name",
+"text": "C:",
+"unit": "",
+"label": "C:"
+},
+{
+"key": "disk.1.load",
+"value": 63,
+"unit": "%",
+"label": "C:"
+},
+{
+"key": "disk.1.free",
+"value": 350,
+"unit": "GiB",
+"label": "C:"
+},
+{
+"key": "disk.2.name",
+"text": "D:",
+"unit": "",
+"label": "D:"
+},
+{
+"key": "disk.2.load",
+"value": 41,
+"unit": "%",
+"label": "D:"
+},
+{
+"key": "disk.2.free",
+"value": 560,
+"unit": "GiB",
+"label": "D:"
+}
+]
