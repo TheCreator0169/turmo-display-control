@@ -29,7 +29,7 @@ pub fn line(msg: &str) {
 pub fn beat() { BEAT.store(now_s(), Relaxed); }
 
 pub fn init() {
-    line(&format!("--- start {} pid {}", env!("CARGO_PKG_VERSION"), std::process::id()));
+    line(&format!("--- start {} pid {}", crate::VERSION, std::process::id()));
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         line(&format!("PANIC on {:?}: {info}\n{}", std::thread::current().name(), std::backtrace::Backtrace::force_capture()));

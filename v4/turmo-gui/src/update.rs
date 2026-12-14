@@ -114,7 +114,7 @@ impl Ui {
             });
             *st.lock().unwrap() = match result {
                 Err(e) => State::Failed("Could not check for updates", e),
-                Ok(r) if !is_newer(&r.tag, &format!("v{}", env!("CARGO_PKG_VERSION"))) => State::Latest,
+                Ok(r) if !is_newer(&r.tag, crate::VERSION_TAG) => State::Latest,
                 Ok(r) => State::Found(r),
             };
             ctx.request_repaint();
@@ -172,7 +172,7 @@ impl App {
         match self.update.get() {
             State::Found(r) => {
                 let (title, text) = if r.has_installer() {
-                    (tr("Update available"), trf(UPDATE_TEXT, &[("version", &r.tag), ("current", &format!("v{}", env!("CARGO_PKG_VERSION")))]))
+                    (tr("Update available"), trf(UPDATE_TEXT, &[("version", &r.tag), ("current", crate::VERSION_TAG)]))
                 } else {
                     (tr("Update available"), trf(NO_INSTALLER_TEXT, &[("version", &r.tag), ("page", &r.page)]))
                 };
@@ -215,6 +215,12 @@ mod tests {
     fn rel(tag: &str, draft: bool, files: &[&str]) -> Value {
         let assets: Vec<Value> = files.iter().map(|n| json!({"name": n, "size": 7, "browser_download_url": format!("{DOWNLOAD_PREFIX}{tag}/{n}")})).collect();
         json!({"tag_name": tag, "draft": draft, "html_url": format!("https://github.com/x/{tag}"), "assets": assets})
+    }
+
+    #[test] fn this_build_follows_the_project_numbering() {
+        assert_eq!(crate::VERSION_TAG, format!("v{}", crate::VERSION));
+        assert!(crate::VERSION.starts_with(env!("CARGO_PKG_VERSION")), "Cargo.toml is the first three parts");
+        assert!(is_newer(crate::VERSION_TAG, "v0.3.9.15") && !is_newer("v0.3.9.15", crate::VERSION_TAG) && !is_newer(crate::VERSION_TAG, crate::VERSION_TAG));
     }
 
     #[test] fn tags() {

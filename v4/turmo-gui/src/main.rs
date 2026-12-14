@@ -13,6 +13,10 @@ use turmo_monitor::settings::{self, Settings, Themes};
 use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
+/// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
+pub const VERSION: &str = "0.4.1.1";
+pub const VERSION_TAG: &str = "v0.4.1.1";
+
 mod appearance;
 mod diagnostics_page;
 mod gallery;
@@ -833,7 +837,7 @@ const GLYPHS: [char; 9] = ['\u{E80F}', '\u{E7F4}', '\u{E7B3}', '\u{E790}', '\u{E
 impl App {
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 4.0;
-        ui.horizontal(|ui| { ui.add_space(15.0); ui.label(egui::RichText::new(format!("{} · {}", env!("CARGO_PKG_VERSION"), tr("Desktop app"))).size(11.0).color(c_muted())); });
+        ui.horizontal(|ui| { ui.add_space(15.0); ui.label(egui::RichText::new(format!("{} · {}", crate::VERSION, tr("Desktop app"))).size(11.0).color(c_muted())); });
         ui.add_space(14.0);
         let mut idx = 0;
         for (group, items) in NAV {

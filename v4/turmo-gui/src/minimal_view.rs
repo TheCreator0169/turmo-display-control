@@ -163,7 +163,7 @@ impl App {
 
     fn minimal_more(&mut self, ui: &mut egui::Ui, st: &Settings) {
         card(ui, |ui| {
-            kv(ui, "Version", |ui| mono(ui, concat!("v", env!("CARGO_PKG_VERSION"))));
+            kv(ui, "Version", |ui| mono(ui, crate::VERSION_TAG));
             kv(ui, "Port", |ui| mono(ui, self.port_text(st)));
             kv(ui, "Settings file", |ui| { ui.add(egui::Label::new(egui::RichText::new(settings::path().display().to_string()).monospace().size(11.0)).truncate()); });
         });

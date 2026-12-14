@@ -2,7 +2,7 @@
 //! The feature list says only what the v4 build does today.
 use super::*;
 
-const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+const VERSION: &str = crate::VERSION_TAG;
 const FEATURES: [&str; 12] = [
     "Real-time CPU, GPU, RAM, network and disk readings",
     "CPU temperature through the elevated helper (Intel for now)",
