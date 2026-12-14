@@ -88,10 +88,12 @@ fn sensor_keys(r: &Readings) -> Vec<String> {
     keys
 }
 
-/// A row button in the look of the °C / °F choices: `chip` size, fill and text, one width for the whole row.
-fn action(ui: &mut egui::Ui, enabled: bool, text: &str, primary: bool) -> egui::Response {
+/// A row button in the look of the °C / °F choices: `chip` size, fill and text, `ACTION_W` wide at least.
+/// `widest` is the longest text this button can show (in its language), so the width does not change between two labels.
+fn action(ui: &mut egui::Ui, enabled: bool, text: &str, widest: &str, primary: bool) -> egui::Response {
     let (fill, fg) = if primary { (c_cyan(), c_on_accent()) } else { (c_bg3(), c_text()) };
-    ui.add_enabled(enabled, egui::Button::new(centred(egui::RichText::new(tr(text)).size(12.0).color(fg))).fill(fill).min_size(Vec2::new(ACTION_W, BTN_SMALL)))
+    let need = ui.painter().layout_no_wrap(tr(widest).to_string(), egui::FontId::proportional(12.0), fg).size().x + 20.0;
+    ui.add_enabled(enabled, egui::Button::new(centred(egui::RichText::new(tr(text)).size(12.0).color(fg))).fill(fill).min_size(Vec2::new(ACTION_W.max(need), BTN_SMALL)))
 }
 const ACTION_W: f32 = 110.0;
 
@@ -297,15 +299,15 @@ impl App {
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if action(ui, editable, "Add graph", false).on_disabled_hover_text(tr("Built-in theme: duplicate it in the Gallery first")).clicked() { g.add(); }
+                if action(ui, editable, "Add graph", "Add graph", false).on_disabled_hover_text(tr("Built-in theme: duplicate it in the Gallery first")).clicked() { g.add(); }
                 let removable = g.sel.is_some_and(|i| i < g.graphs.len() && !LOCKED.contains(&g.graphs[i].1["id"].as_str().unwrap_or("")));
-                if action(ui, editable && removable, "Remove", false).on_disabled_hover_text(tr("Select a graph; the default graphs stay")).clicked() {
+                if action(ui, editable && removable, "Remove", "Remove", false).on_disabled_hover_text(tr("Select a graph; the default graphs stay")).clicked() {
                     if let Some(i) = g.sel.take() { g.graphs.remove(i); g.dirty = true; }
                 }
-                if action(ui, true, "Load from theme", false).on_hover_text(tr("Discard the edits")).clicked() { let d = g.loaded.clone(); g.load(&d); }
+                if action(ui, true, "Load from theme", "Load from theme", false).on_hover_text(tr("Discard the edits")).clicked() { let d = g.loaded.clone(); g.load(&d); }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = if g.dirty { "Save to theme ●" } else { "Save to theme" };
-                    if action(ui, editable && g.dirty, label, true).on_disabled_hover_text(tr(if editable { "Nothing to save" } else { "Built-in themes cannot be changed" })).clicked() {
+                    if action(ui, editable && g.dirty, label, "Save to theme ●", true).on_disabled_hover_text(tr(if editable { "Nothing to save" } else { "Built-in themes cannot be changed" })).clicked() {
                         g.note = match g.save() { Ok(m) | Err(m) => m };
                     }
                 });

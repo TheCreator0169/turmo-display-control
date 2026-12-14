@@ -1,10 +1,10 @@
-; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.11 turmo.iss
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.12 turmo.iss
 ; One product, one name: "TURMO Display Control", one folder, the AppId of v3 (an install over v3 is an upgrade, one Windows entry).
 ; The first v0.4 builds used their own entry and folder "... v4": PrepareToInstall removes that install (settings stay).
 ; Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.4.1.11"
+  #define AppVersion "v0.4.1.12"
 #endif
 
 [Setup]

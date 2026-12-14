@@ -151,14 +151,14 @@ pub fn shrink(src: Picture, max: u32) -> Picture {
     resample(&src, (0.0, 0.0, src.w as f32, src.h as f32), w, h)
 }
 
-/// Saves the picture as `<theme folder>/images/pic-<hash>.png` (a new PNG, no metadata) and returns "images/pic-<hash>.png".
-/// FNV-1a over the pixels: the same picture gets the same file name.
+/// FNV-1a over the pixels: the same picture gets the same file name, "pic-<hash>.png".
 pub fn picture_name(p: &Picture) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in &p.rgba { h = (h ^ *b as u64).wrapping_mul(0x100000001b3); }
     format!("pic-{:010x}.png", h & 0xff_ffff_ffff)
 }
 
+/// Saves the picture as `<theme folder>/images/pic-<hash>.png` (a new PNG, no metadata) and returns "images/pic-<hash>.png".
 pub fn store_picture(theme_dir: &Path, p: &Picture) -> Result<String, String> {
     let name = picture_name(p);
     let dir = theme_dir.join("images");

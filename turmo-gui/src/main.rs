@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.11";
-pub const VERSION_TAG: &str = "v0.4.1.11";
+pub const VERSION: &str = "0.4.1.12";
+pub const VERSION_TAG: &str = "v0.4.1.12";
 
 mod appearance;
 mod diagnostics_page;

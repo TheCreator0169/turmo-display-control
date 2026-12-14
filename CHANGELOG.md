@@ -3,6 +3,11 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.12 (2026-12-14)
+---------------------
+- Fix: Theme Editor, "Picture box" and "Your picture" on a new or copied theme no longer save the theme when the file window is cancelled.
+- Fix: Graph page, "Save to theme" keeps one width whether or not there are changes to save (it was wider in French when changes were waiting).
+
 v0.4.1.11 (2026-12-14)
 ---------------------
 - Changed: Graph page, Add graph, Remove, Load from theme and Save to theme now look like the °C / °F buttons (same height, fill and text).

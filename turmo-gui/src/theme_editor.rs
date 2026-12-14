@@ -340,10 +340,6 @@ impl Editor {
     fn use_picture(&mut self, how: Pic) -> bool {
         let (tw, th) = (self.tex_size.0 as u32, self.tex_size.1 as u32);
         if tw == 0 || th == 0 { return false; }
-        if self.pic_dir().is_none() { // a new or built-in copy has no folder yet: save it first, so the picture has a place
-            match self.save() { Ok(m) => self.note = m, Err(e) => { self.note = e; return false; } }
-        }
-        let Some(dir) = self.pic_dir() else { return false };
         let made = match how {
             Pic::Builtin(n) => transfer::background(n, tw, th).ok_or_else(|| n.to_string()),
             _ => {
@@ -351,6 +347,11 @@ impl Editor {
                 transfer::read_picture_file(&file).map(|p| if matches!(how, Pic::Wallpaper) { transfer::cover(&p, tw, th) } else { transfer::shrink(p, tw.max(th)) })
             }
         };
+        // A new or built-in copy has no folder yet: save it now (after the file is chosen, so cancelling writes nothing).
+        if self.pic_dir().is_none() {
+            match self.save() { Ok(m) => self.note = m, Err(e) => { self.note = e; return false; } }
+        }
+        let Some(dir) = self.pic_dir() else { return false };
         let stored = made.and_then(|p| transfer::store_picture(&dir, &p).map(|s| (s, p.w, p.h)));
         let (src, pw, ph) = match stored { Ok(s) => s, Err(e) => { self.note = trf("Could not use this picture: {reason}", &[("reason", &e)]); return false } };
         match how {
