@@ -253,6 +253,7 @@ impl Telemetry {
             let k = |f: &str| format!("disk.{}.{f}", n + 1);
             put_text(out, &k("name"), name, name);
             put(out, &k("load"), 100.0 * used as f64 / total as f64, "%", name);
+            if n == 0 { put(out, "disk.load", 100.0 * used as f64 / total as f64, "%", name); } // the key v3 themes (task-bars) use
             put(out, &k("used"), used as f64 / gib, "GiB", name);
             put(out, &k("free"), free as f64 / gib, "GiB", name);
             put(out, &k("total"), total as f64 / gib, "GiB", name);
@@ -369,7 +370,7 @@ mod tests {
         t.sample();
         std::thread::sleep(Duration::from_millis(300));
         let r = t.sample();
-        for k in ["cpu.core.1.load", "cpu.pcore.1.load", "disk.1.name", "disk.1.load", "disk.1.free", "sys.uptime", "cpu.name"] { assert!(r.contains_key(k), "{k} missing"); }
+        for k in ["cpu.core.1.load", "cpu.pcore.1.load", "disk.1.name", "disk.1.load", "disk.load", "disk.1.free", "sys.uptime", "cpu.name"] { assert!(r.contains_key(k), "{k} missing"); }
         assert_eq!(r["disk.1.name"].text.as_deref(), Some("C:"));
     }
     #[test] fn sample_has_the_basics() {

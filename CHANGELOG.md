@@ -3,6 +3,13 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.6 (2026-12-14)
+---------------------
+- Fixed: the "task-bars" theme showed "Dsk [ ] --" on the display. It reads the sensor `disk.load` (v3 name), which the Rust Monitor
+  did not provide. `disk.load` is now the system drive's load, same as `disk.1.load`.
+- Sensors & Graphs: the disk sensor says which drive it reads ("Disk C: %"). Other pages and themes are unchanged.
+- Known: the "core-matrix" theme reads `disk.read` / `disk.write` (disk speed), which the Monitor does not measure yet.
+
 v0.4.1.5 (2026-12-14)
 ---------------------
 - Installer: the "Start TURMO Display Control" box on the last page now starts the app as the normal user (`runasoriginaluser`),

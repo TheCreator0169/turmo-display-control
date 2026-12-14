@@ -61,6 +61,15 @@ pub fn sensor_text(key: &str, v: f64) -> String {
 
 fn name_of(key: &str) -> &str { SENSORS.iter().find(|s| s.0 == key).map_or(key, |s| s.1) }
 
+/// The sensor's name for this page; the disk says which drive it reads ("Disk C: %"). Other pages and themes keep "Disk %".
+fn sensor_label(key: &str, r: &Readings) -> String {
+    let t = tr(name_of(key));
+    match (key, r.get("disk.1.name").and_then(|x| x.text.as_deref())) {
+        ("disk.1.load", Some(n)) => t.replacen('%', &format!("{n} %"), 1),
+        _ => t.to_string(),
+    }
+}
+
 impl GraphUi {
     fn load(&mut self, dir: &str) {
         self.loaded = dir.to_string();
@@ -144,7 +153,7 @@ impl App {
                             let v = val(&readings, key);
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new("●").size(9.0).color(if v.is_some() { c_green() } else { c_dim() }));
-                                ui.label(tr(name_of(key)));
+                                ui.label(sensor_label(key, &readings));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.label(egui::RichText::new(v.map_or("—".into(), |v| sensor_text(key, v))).monospace());
                                 });
@@ -189,9 +198,9 @@ impl App {
             ui.add_space(4.0);
             let key = self.graph.chart.clone();
             ui.horizontal(|ui| {
-                fn label(k: &str) -> &str { if k == "net.down" { "Network" } else { name_of(k) } }
-                egui::ComboBox::from_id_salt("chart-sensor").width(170.0).selected_text(tr(label(&key))).show_ui(ui, |ui| {
-                    for (k, _) in SENSORS.iter().filter(|s| s.0 != "net.up") { if ui.selectable_label(*k == key, tr(label(k))).clicked() { self.graph.chart = (*k).into(); } }
+                let label = |k: &str| if k == "net.down" { tr("Network").to_string() } else { sensor_label(k, readings) };
+                egui::ComboBox::from_id_salt("chart-sensor").width(170.0).selected_text(label(&key)).show_ui(ui, |ui| {
+                    for (k, _) in SENSORS.iter().filter(|s| s.0 != "net.up") { if ui.selectable_label(*k == key, label(k)).clicked() { self.graph.chart = (*k).into(); } }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let shown = |k: &str| val(readings, k).map_or("—".into(), |v| sensor_text(k, v));
