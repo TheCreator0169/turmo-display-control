@@ -16,7 +16,7 @@ A professional Windows application for controlling TURMO 3.5" USB displays (VID:
 - **Visual Drag-and-Drop Theme Editor** — create custom layouts visually
 - **Portrait & Landscape** orientation selector
 - **Real-time Sensor Monitoring**: CPU/GPU/RAM/Network/Disk
-- **CPU Temperature** via LibreHardwareMonitor + [PawnIO](https://pawnio.eu) driver
+- **CPU Temperature** via the [PawnIO](https://pawnio.eu) driver
 - **NVIDIA GPU Monitoring** via NVML (multi-GPU support)
 - **Graph Customization** — select sensors, ranges, colors, history length
 - **Brightness & Refresh Rate** controls
@@ -34,7 +34,6 @@ For the **CPU temperature**, install this first (everything else works without i
 | What | Link | Needed? |
 |---|---|---|
 | **PawnIO** driver (v2.2.0 or newer) | <https://pawnio.eu> | Yes, for the CPU temperature. Not installed by TURMO. |
-| **LibreHardwareMonitor** | <https://github.com/LibreHardwareMonitor/LibreHardwareMonitor> | No: its library is already inside TURMO. Link given for reference. |
 
 Without PawnIO the app still runs; only the CPU temperature is missing.
 
@@ -54,7 +53,6 @@ custom themes. Uninstalling asks whether to delete them (the default is to keep 
 - Windows 10/11 (64-bit)
 - TURMO 3.5" USB display connected (CH340 serial, VID:PID 1A86:5722)
 - [PawnIO driver v2.2.0+](https://pawnio.eu) (for CPU temperature)
-- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor): bundled, nothing to install
 - NVIDIA GPU (optional, for GPU monitoring)
 
 ## Hardware Setup
@@ -135,12 +133,11 @@ The Python version (v0.3.9.15 and older) is in the git history, tag `v0.3.9.15`.
 ## License
 
 TURMO is free software under the **GNU General Public License, version 3 or later** (GPL-3.0-or-later), see `LICENSE`.
-Copyright (c) 2026 TheCreator0169. It bundles `libre_panel` (GPL-3.0-or-later), LibreHardwareMonitor (MPL-2.0) and other parts: see `THIRD_PARTY_NOTICES.md`.
+Copyright (c) 2026 TheCreator0169. It builds on `libre_panel` (GPL-3.0-or-later) and other parts: see `THIRD_PARTY_NOTICES.md`.
 Whoever receives a TURMO build may ask for its source code; it is this repository, at the tag of the version.
 
 ## Credits
 
 - TURMO-OpenSource community
 - libre-panel library
-- [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
 - [PawnIO](https://pawnio.eu) driver by namazso
