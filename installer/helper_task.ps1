@@ -1,19 +1,33 @@
-# Registers or removes the elevated scheduled task "TURMO CpuTemp Helper" (same task and XML as the Settings button).
-# Run by the installer (already admin). Usage: helper_task.ps1 -Action install|remove [-Dir <folder with TURMO-CpuTempHelper.exe>]
+# TURMO v4: registers or removes the elevated scheduled task "TURMO CpuTemp Helper" (same task name as v3, now running turmo-helper.exe).
+# Run by the installer (already admin). Usage: helper_task.ps1 -Action install|remove|stop-app -Dir <folder>
+#   install:  -Dir = folder with turmo-helper.exe
+#   remove:   -Dir = same folder; also stops the v3 helpers of an older install by exact path (never by name)
+#   stop-app: -Dir = install folder; stops the GUI and the Monitor started from it
 param([Parameter(Mandatory)][ValidateSet('install','remove','stop-app')][string]$Action, [string]$Dir = '')
 $ErrorActionPreference = 'Stop'
 $task = 'TURMO CpuTemp Helper'
+function Stop-ByPath([string[]]$Paths) {
+  # Exact full path only, never the process name.
+  Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($Paths -contains $_.ExecutablePath) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+function Stop-Helpers {
+  # this install, then the v3 install that may hold port 18234 (exclusive bind)
+  $v3 = Join-Path $env:ProgramFiles 'TURMO Display Control'
+  Stop-ByPath @(
+    (Join-Path $Dir 'turmo-helper.exe'),
+    (Join-Path $v3 'TURMO-CpuTempHelper-rs\turmo-helper.exe'),
+    (Join-Path $v3 'TURMO-CpuTempHelper\TURMO-CpuTempHelper.exe'))
+}
 try {
   if ($Action -eq 'stop-app') {
-    # Uninstall while TURMO runs (v0.3.8.6): Dir is the install folder. Stop the GUI and the Monitor started from it, by exact path
-    # (never by name); the helper is left to the 'remove' action. A bootloader and its child share the path, so both are stopped.
     $root = (Join-Path $Dir '*')
-    $skip = Join-Path $Dir 'TURMO-CpuTempHelper\*'
+    $skip = Join-Path $Dir 'helper\*'
     Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath -like $root -and $_.ExecutablePath -notlike $skip } |
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 800   # let Windows release the file locks
   } elseif ($Action -eq 'install') {
-    $exe = Join-Path $Dir 'TURMO-CpuTempHelper.exe'
+    $exe = Join-Path $Dir 'turmo-helper.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw "helper not found: $exe" }
     $user = "$env:USERDOMAIN\$env:USERNAME"
     $xml = @"
@@ -35,15 +49,15 @@ try {
   <Actions Context="Author"><Exec><Command>$exe</Command><WorkingDirectory>$Dir</WorkingDirectory></Exec></Actions>
 </Task>
 "@
+    # PrepareToInstall cannot do this on a first install (the script is not on disk yet): free the port before the new helper starts.
+    Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+    Stop-Helpers
     Register-ScheduledTask -TaskName $task -Xml $xml -Force | Out-Null
     Start-ScheduledTask -TaskName $task
   } else {
     Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
-    # by the exact path of this install, never by process name
-    $exe = Join-Path $Dir 'TURMO-CpuTempHelper.exe'
-    Get-CimInstance Win32_Process -Filter "Name='TURMO-CpuTempHelper.exe'" |
-      Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Stop-Helpers
   }
 } catch {
   $_ | Out-File (Join-Path $env:TEMP 'turmo_installer_helper.log')

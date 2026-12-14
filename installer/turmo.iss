@@ -1,20 +1,19 @@
-; TURMO Display Control installer (Inno Setup 6). DRAFT for v0.3.0 M4: not compiled into a release yet.
-; Build: ISCC.exe /DAppVersion=v0.2.9.9 installer\turmo.iss   (build_release.py will pass the version later)
-; The two exes are one-file PyInstaller builds: themes, previews and assets are INSIDE the GUI exe, so they are not copied.
-; Open decisions are marked TODO(user).
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.1 turmo.iss
+; Own AppId and own folder: installs NEXT TO v3 (no overwrite). Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together
+; (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.0.0"
+  #define AppVersion "v0.4.1.1"
 #endif
 
 [Setup]
-AppId={{B6E1D9C4-6C0F-4B7A-9E54-2F7A1D3C8B05}
-AppName=TURMO Display Control
+AppId={{5D2F7A38-1C4E-4B9A-8E63-A7C0B4D91E24}
+AppName=TURMO Display Control v4
 AppVersion={#AppVersion}
 AppPublisher=TURMO
-DefaultDirName={autopf}\TURMO Display Control
-DefaultGroupName=TURMO Display Control
-UninstallDisplayIcon={app}\TURMO-Display-Control.exe
+DefaultDirName={autopf}\TURMO Display Control v4
+DefaultGroupName=TURMO Display Control v4
+UninstallDisplayIcon={app}\turmo-logo.ico
 SetupIconFile=turmo.ico
 LicenseFile=..\LICENSE
 InfoBeforeFile=info_before.txt
@@ -24,52 +23,51 @@ OutputDir=..\dist
 OutputBaseFilename=TURMO-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
-; Per-machine (the CPU helper task needs admin). TODO(user): confirm per-machine only.
+; Per-machine: the CPU helper task needs admin.
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
-CloseApplicationsFilter=TURMO-*.exe
+CloseApplicationsFilter=turmo-*.exe
 RestartApplications=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Desktop shortcut"; Flags: unchecked
-Name: "startup"; Description: "Start TURMO with Windows"; Flags: unchecked
+Name: "startup"; Description: "Start TURMO with Windows (hidden in the tray, starts the Monitor)"
 
 [Files]
-; Onedir builds (v0.3.8.5): the GUI sits in {app} with its _internal folder, the Monitor in its own folder. Nothing is unpacked at start.
-Source: "..\dist\TURMO-Display-Control\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
-Source: "..\dist\TURMO-Monitor\*"; DestDir: "{app}\TURMO-Monitor"; Flags: ignoreversion recursesubdirs
-; The CPU temperature helper is a separate onedir build (turmo_cpumonitor_helper.spec), unchanged between releases.
-Source: "..\dist\TURMO-CpuTempHelper\*"; DestDir: "{app}\TURMO-CpuTempHelper"; Flags: ignoreversion recursesubdirs
+Source: "..\turmo-gui\target\release\turmo-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\turmo-monitor\target\release\turmo-monitor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\turmo-helper\target\release\turmo-helper.exe"; DestDir: "{app}\helper"; Flags: ignoreversion
+Source: "..\themes\*"; DestDir: "{app}\themes"; Flags: ignoreversion recursesubdirs
+; installed under a new name: Windows keeps the picture of an icon file by its path, and showed the old one
+Source: "turmo.ico"; DestDir: "{app}"; DestName: "turmo-logo.ico"; Flags: ignoreversion
 Source: "helper_task.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; The one-file Monitor of v0.3.8.4 and older (the Monitor now lives in the TURMO-Monitor folder)
-Type: files; Name: "{app}\TURMO-Monitor.exe"
+Type: files; Name: "{autodesktop}\TURMO Display Control v4.lnk"
+Type: files; Name: "{app}\turmo.ico"
 
 [Icons]
-Name: "{group}\TURMO Display Control"; Filename: "{app}\TURMO-Display-Control.exe"
-Name: "{autodesktop}\TURMO Display Control"; Filename: "{app}\TURMO-Display-Control.exe"; Tasks: desktopicon
+Name: "{group}\TURMO Display Control v4"; Filename: "{app}\turmo-gui.exe"; IconFilename: "{app}\turmo-logo.ico"
+Name: "{autodesktop}\TURMO"; Filename: "{app}\turmo-gui.exe"; IconFilename: "{app}\turmo-logo.ico"; Tasks: desktopicon
 
 [Registry]
-; Same entry as the Settings switch: TURMO starts with Windows, hidden in the tray (the GUI starts the Monitor). Removed again on uninstall.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TURMO";   ValueData: """{app}\TURMO-Display-Control.exe"" --startup"; Tasks: startup; Flags: uninsdeletevalue
+; Same entry as the Settings switch (value TURMO), so it replaces the v3 entry. Removed again on uninstall.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TURMO"; ValueData: """{app}\turmo-gui.exe"" --startup"; Tasks: startup; Flags: uninsdeletevalue
 
 [Run]
-; The installer already runs as admin: the CPU temperature task is registered here, so the app never shows a UAC prompt for it.
-; No driver (PawnIO) is installed by this script. Failure is not fatal: the Settings button stays as the repair.
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action install -Dir ""{app}\TURMO-CpuTempHelper""";   Flags: runhidden waituntilterminated; StatusMsg: "Enabling CPU temperature..."
-Filename: "{app}\TURMO-Display-Control.exe"; Description: "Start TURMO Display Control"; Flags: nowait postinstall skipifsilent
+; Registers the elevated CPU temperature task (replaces the v3 task of the same name). No driver is installed here.
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action install -Dir ""{app}\helper"""; Flags: runhidden waituntilterminated; StatusMsg: "Enabling CPU temperature..."
+Filename: "{app}\turmo-gui.exe"; Description: "Start TURMO Display Control v4"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action remove -Dir ""{app}\TURMO-CpuTempHelper""";   Flags: runhidden waituntilterminated; RunOnceId: "RemoveTurmoHelperTask"
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action remove -Dir ""{app}\helper"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTurmoHelperTask"
 
 [Code]
-// Upgrade over a running install: the elevated CPU helper holds its files open (setup would abort, exit 5, seen in
-// Windows Sandbox). Remove its task and stop it by its exact path first; the [Run] step registers it again.
-// The GUI and the Monitor are closed by Windows' Restart Manager (CloseApplications), which works by file lock, not by name.
+// Upgrade over a running v4: the elevated helper holds its file open. Remove its task and stop it by exact path first
+// (also frees port 18234 from a v3 helper); [Run] registers the task again. GUI and Monitor are closed by Restart Manager.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
@@ -79,20 +77,19 @@ begin
   Script := ExpandConstant('{app}\installer\helper_task.ps1');
   if FileExists(Script) then
     Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -Action remove -Dir "' +
-      ExpandConstant('{app}\TURMO-CpuTempHelper') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+      ExpandConstant('{app}\helper') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-// Uninstall asks whether to keep settings and custom themes (default: keep).
+// Uninstall: stop the GUI and Monitor of this install by exact path, then ask whether to delete settings (default: keep;
+// %APPDATA%\TURMO is shared with v3).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
 begin
-  // v0.3.8.6: the uninstaller has no Restart Manager step. With the window or the Monitor running, their files stayed locked and the
-  // install folder was left behind (seen in Windows Sandbox). Stop them first, by the exact path of this install.
   if CurUninstallStep = usUninstall then
     Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\installer\helper_task.ps1') +
       '" -Action stop-app -Dir "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
-    if MsgBox('Also delete your settings and custom themes (%APPDATA%\TURMO)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if MsgBox('Also delete your settings and custom themes (%APPDATA%\TURMO)? v3 uses the same folder.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(ExpandConstant('{userappdata}\TURMO'), True, True, True);
 end;

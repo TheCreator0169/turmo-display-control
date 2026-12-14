@@ -3,6 +3,18 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.1 (2026-12-14)
+---------------------
+- The project is now the Rust version (egui): GUI, Monitor and CPU temperature helper, all native, no Python.
+  The Python version (v0.3.9.15 and older) stays in the git history, tag `v0.3.9.15`.
+- Update button in About: it asks GitHub for the newest release when you press it, and offers the setup (its SHA-256
+  is checked before it runs).
+- Settings > Appearance: App theme (Default or Minimalist), UI font scale, Compact layout, Smooth page changes.
+- Minimalist view: a small window (Home, Themes, Settings, More).
+- Setting "Quick panel on tray click": off, a click on the tray icon opens the window.
+- Same pages, themes (portrait and landscape), English / Français / Português and light / dark mode as the
+  first Rust builds (numbered 4.0.x and 4.1.0 by mistake; the numbering is v0.4.x.y from now on).
+
 v0.3.9.15 (2026-12-11)
 ----------------------
 - The screen no longer freezes for a moment once a minute: it is refreshed a strip at a time.
