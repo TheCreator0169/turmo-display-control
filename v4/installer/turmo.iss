@@ -3,7 +3,7 @@
 ; (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v4.1.0"
+  #define AppVersion "v4.1.1"
 #endif
 
 [Setup]

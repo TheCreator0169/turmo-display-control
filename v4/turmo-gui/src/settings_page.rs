@@ -2,15 +2,18 @@
 //! that the Rust Monitor honours: Display, Screen colour, Units, CPU temperature, Port).
 use super::*;
 
-const SECTIONS: [(&str, &str); 7] = [
+const SECTIONS: [(&str, &str); 8] = [
     ("Display", "Orientation and refresh rate of the 3.5″ screen."),
     ("Screen colour", "Match the screen's colours to the previews. Changes reach the running display at once."),
     ("Units", "How values are written on the display."),
     ("CPU temperature", "Helper that reads the CPU sensor."),
     ("Port", "Fix the COM port of the display."),
     ("Startup", "How TURMO starts and what the close button does."),
+    ("Appearance", "Text size and spacing of this window."),
     ("Language", "Language of this window."),
 ];
+/// Off: a click on the tray icon opens the whole window instead of the small panel.
+pub const QUICK_PANEL_KEY: &str = "quick_panel";
 const HELPER_ADDR: &str = "127.0.0.1:18234";
 const CTRL_W: f32 = 270.0;
 
@@ -24,7 +27,7 @@ pub struct SettingsUi {
     helper: Option<bool>,
     helper_polled: Option<Instant>,
     /// Language offered by a tile, waiting for the answer to the confirmation.
-    ask_lang: Option<&'static str>,
+    pub ask_lang: Option<&'static str>,
 }
 
 /// Is the elevated CPU helper answering on its local port?
@@ -44,7 +47,7 @@ pub fn toggle(ui: &mut egui::Ui, on: bool) -> bool {
 }
 
 /// A setting row: title and description on the left, the control on the right.
-fn row(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) { row_raw(ui, tr(title), tr(desc), control) }
+pub fn row(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) { row_raw(ui, tr(title), tr(desc), control) }
 
 /// Same, for texts that are already translated (built with `trf`).
 fn row_raw(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
@@ -108,6 +111,7 @@ impl App {
                         3 => self.section_helper(ui),
                         4 => self.section_port(ui, &st),
                         5 => self.section_startup(ui),
+                        6 => self.section_appearance(ui),
                         _ => self.section_language(ui),
                     }
                 });
@@ -128,7 +132,7 @@ impl App {
     }
 
     /// The question is written in the language that is offered; the language changes only on Yes (as in v3).
-    fn language_confirm(&mut self, ctx: &egui::Context) {
+    pub fn language_confirm(&mut self, ctx: &egui::Context) {
         let Some(code) = self.settings_ui.ask_lang else { return };
         let (title, question, yes, no) = i18n::prompt(code);
         let mut choice = 0; // 1 = no, 2 = yes
@@ -241,6 +245,7 @@ impl App {
         for (key, title, desc, dflt) in [
             ("close_to_tray", "Hide to tray on close", "The close button sends the window to the tray. Off: it quits TURMO.", true),
             ("autostart_monitor", "Start Monitor when TURMO opens", "Brings the display up as soon as the window opens.", false),
+            (QUICK_PANEL_KEY, "Quick panel on tray click", "A click on the tray icon opens a small panel above the taskbar; a double click opens this window.", true),
         ] {
             let on = raw().get(key).and_then(Value::as_bool).unwrap_or(dflt);
             row(ui, title, desc, |ui| { if toggle(ui, on) { *self.note.lock().unwrap() = save_setting(key, json!(!on)); } });

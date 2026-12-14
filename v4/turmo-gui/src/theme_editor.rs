@@ -231,7 +231,7 @@ impl Editor {
     }
 
     /// Open a theme (both orientations). A built-in theme, or `draft`, starts a copy under a new name.
-    fn open(&mut self, name: &str, draft: bool) {
+    pub(crate) fn open(&mut self, name: &str, draft: bool) {
         let themes = Themes::find(None);
         let base = name.trim_end_matches("-320x480").to_string();
         let land = match Variant::read(themes.folder(&base)) { Ok(v) => v, Err(e) => { self.note = e; return; } };

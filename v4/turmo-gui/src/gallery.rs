@@ -72,7 +72,7 @@ fn category(slug: &str, declared: Option<&str>) -> String {
     CATEGORIES[1..].iter().find(|c| c.eq_ignore_ascii_case(declared.unwrap_or("").trim())).map_or("Custom", |c| c).to_string()
 }
 
-struct Meta { name: String, description: String, accent: Color32, bg: Color32, declared: Option<String> }
+pub(crate) struct Meta { pub name: String, description: String, pub accent: Color32, pub bg: Color32, declared: Option<String> }
 
 type Thumb = (String, usize, usize, Vec<u8>);
 
@@ -82,8 +82,8 @@ pub struct Gallery {
     pub fresh: bool,
     category: usize,
     query: String,
-    meta: HashMap<String, Meta>,
-    names: Vec<String>,
+    pub(crate) meta: HashMap<String, Meta>,
+    pub(crate) names: Vec<String>,
     order: Vec<String>,
     tex: HashMap<String, egui::TextureHandle>,
     inbox: Arc<Mutex<Vec<Thumb>>>,
@@ -148,7 +148,7 @@ fn recycle(paths: &[PathBuf]) -> Result<(), String> {
 }
 
 impl Gallery {
-    fn load_meta(&mut self) {
+    pub(crate) fn load_meta(&mut self) {
         let themes = Themes::find(None);
         self.names = themes.names().into_iter().filter(|n| n != "minimal").collect();
         self.meta.clear();
@@ -165,7 +165,7 @@ impl Gallery {
     }
 
     /// Saved order first, then the others alphabetically; filtered by category and search text.
-    fn ordered(&self) -> Vec<String> {
+    pub(crate) fn ordered(&self) -> Vec<String> {
         let mut v: Vec<String> = Vec::new();
         for s in self.order.iter().chain(&self.names) { if self.names.contains(s) && !v.contains(s) { v.push(s.clone()); } }
         v

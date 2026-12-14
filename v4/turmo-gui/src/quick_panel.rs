@@ -57,7 +57,7 @@ fn meter_text(load: Option<f64>, temp: Option<f64>) -> String {
     match (load, temp) { (None, _) => "—".into(), (Some(l), None) => format!("{l:.0}%"), (Some(l), Some(t)) => format!("{l:.0}% {t:.0}°") }
 }
 
-fn meter(ui: &mut egui::Ui, name: &str, load: Option<f64>, temp: Option<f64>) {
+pub(crate) fn meter(ui: &mut egui::Ui, name: &str, load: Option<f64>, temp: Option<f64>) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
     let p = ui.painter();
     let (label_w, value_w) = (40.0, 74.0);
@@ -75,7 +75,8 @@ impl App {
     /// Called every pass of the main window: handles the tray click, draws the panel while it is open.
     pub fn quick_panel(&mut self, ctx: &egui::Context) {
         if tray::PANEL_CLICK.swap(false, Relaxed) {
-            if self.panel.opened.is_some() { self.close_panel(); }
+            if !settings_page::raw().get(settings_page::QUICK_PANEL_KEY).and_then(Value::as_bool).unwrap_or(true) { tray::show(); }
+            else if self.panel.opened.is_some() { self.close_panel(); }
             else if self.panel.closed.is_none_or(|t| t.elapsed() > REOPEN) {
                 let ppp = ctx.pixels_per_point();
                 // shortcut: the scale of the main window is used for the screen under the mouse; fix if the screens have different scales

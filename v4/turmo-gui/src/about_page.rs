@@ -1,6 +1,5 @@
-//! About page: what the app is, the device it drives, where its files live. The v3 "Update" button (one request
-//! to GitHub, then an installer) is not ported: it needs the network and an installer, so it waits for the
-//! user's OK. The feature list says only what the v4 build does today.
+//! About page: what the app is, the device it drives, where its files live, and the "Update" button (`update.rs`).
+//! The feature list says only what the v4 build does today.
 use super::*;
 
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
@@ -41,12 +40,29 @@ fn path_row(ui: &mut egui::Ui, name: &str, value: &str) {
 }
 
 impl App {
-    pub fn about_page(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+    pub fn about_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (_, st, _, _, _) = self.snapshot();
         let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
         let port = if st.port.is_empty() { self.ports.first().cloned().unwrap_or_else(|| tr("auto").into()) } else { st.port.clone() };
-        ui.label(egui::RichText::new(tr("TURMO Display Control")).size(22.0).strong());
-        ui.label(egui::RichText::new(format!("{VERSION} · {}", tr("USB display monitor for the TURMO 3.5″ panel"))).size(12.5).color(c_muted()));
+        let state = self.update.get();
+        // the title block on the left, the Update button on the right (v3 header), one request to GitHub only when it is pressed
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(tr("TURMO Display Control")).size(22.0).strong());
+                ui.label(egui::RichText::new(format!("{VERSION} · {}", tr("USB display monitor for the TURMO 3.5″ panel"))).size(12.5).color(c_muted()));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let busy = matches!(state, update::State::Checking | update::State::Downloading(_));
+                let label = match state { update::State::Checking => "Checking for updates...", update::State::Downloading(_) => "Downloading...", _ => "Update" };
+                if btn(ui, !busy, label, "", pal_plain(), 150.0) { self.update.check(ctx); }
+                let line = match &state {
+                    update::State::Latest => Some((trf("You have the latest version ({version}).", &[("version", VERSION)]), c_green())),
+                    update::State::Downloading(p) => Some((format!("{} {p} %", tr("Downloading...")), c_muted())),
+                    _ => None,
+                };
+                if let Some((t, col)) = line { ui.label(egui::RichText::new(t).size(12.5).color(col)); }
+            });
+        });
         ui.add_space(20.0);
         let bottom = ui.cursor().min.y + ui.available_height();
         ui.vertical(|ui| {

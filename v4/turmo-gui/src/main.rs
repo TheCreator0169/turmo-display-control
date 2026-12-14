@@ -13,17 +13,20 @@ use turmo_monitor::settings::{self, Settings, Themes};
 use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
+mod appearance;
 mod diagnostics_page;
 mod gallery;
 mod graph_page;
 mod guilog;
 mod i18n;
 mod i18n_table;
+mod minimal_view;
 mod quick_panel;
 mod settings_page;
 mod startup;
 mod theme_editor;
 mod tray;
+mod update;
 use std::sync::atomic::Ordering::Relaxed;
 use i18n::{tr, trf};
 
@@ -277,11 +280,15 @@ struct App {
     graph: graph_page::GraphUi,
     logo: Option<egui::TextureHandle>,
     logged: (usize, Option<(i32, i32)>),
+    update: update::Ui,
+    look: appearance::Look,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> App {
-        LIGHT.store(settings_page::raw().get("app_mode").and_then(Value::as_str) == Some("light") || std::env::var_os("TURMO_LIGHT").is_some(), Relaxed); // env: capture helper
+        let saved = settings_page::raw();
+        LIGHT.store(saved.get("app_mode").and_then(Value::as_str) == Some("light") || std::env::var_os("TURMO_LIGHT").is_some(), Relaxed); // env: capture helper
+        cc.egui_ctx.set_zoom_factor(appearance::font_scale(&saved));
         style(&cc.egui_ctx);
         let _ = tray::CTX.set(cc.egui_ctx.clone());
         tray::start();
@@ -290,7 +297,7 @@ impl App {
         std::thread::spawn(move || sampler(c, s));
         App { shared, page: 0, shown_page: 0, panel: Default::default(), texture: None, seen_frame: 0, note: Arc::default(), busy: Arc::default(), running: lock::holder_pid(),
               link: link_status(), write_ms: None, polled: Instant::now(), preview_on: true, fps: 2.0, bright: 100.0, bright_hold: None, ports: scan_ports(),
-              themes: Themes::find(None).names(), log: log_tail(200), fps_mark: (Instant::now(), 0), real_fps: 0.0, gallery: Default::default(), settings_ui: Default::default(), editor: Default::default(), diag: Default::default(), graph: Default::default(), logo: None, logged: (usize::MAX, None) }
+              themes: Themes::find(None).names(), log: log_tail(200), fps_mark: (Instant::now(), 0), real_fps: 0.0, gallery: Default::default(), settings_ui: Default::default(), editor: Default::default(), diag: Default::default(), graph: Default::default(), logo: None, logged: (usize::MAX, None), update: Default::default(), look: appearance::Look::from(&saved) }
     }
 
     /// Runs a slow action off the UI thread; the buttons stay off until it ends.
@@ -768,6 +775,8 @@ impl eframe::App for App {
         }
         ctx.request_repaint_after(Duration::from_millis(800));
         self.quick_panel(&ctx);
+        self.update_dialogs(&ctx);
+        self.apply_mode(&ctx);
         {
             let mut g = self.shared.lock().unwrap();
             (g.preview_on, g.fps) = (self.preview_on, self.fps);
@@ -788,13 +797,15 @@ impl eframe::App for App {
             }
         }
 
+        if self.look.minimal { self.minimal_ui(ui, &ctx); return; }
         // no separator line: with it the sidebar edge and the panel border read as one double line, and the left gap looked like 0
         egui::Panel::left("sidebar").exact_size(SIDEBAR_W).resizable(false).show_separator_line(false)
             .frame(egui::Frame::new().fill(c_bg1()).inner_margin(Margin { left: EDGE, right: EDGE, top: 26, bottom: EDGE })).show(ui, |ui| self.sidebar(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(c_bg1()).inner_margin(Margin { left: 0, right: EDGE, top: EDGE, bottom: EDGE })).show(ui, |ui| { // left 0: the sidebar's own right margin (EDGE) is the gap
-            egui::Frame::new().fill(c_bg0()).stroke(Stroke::new(1.0, c_line())).corner_radius(CornerRadius::same(16)).inner_margin(Margin::same(28)).show(ui, |ui| {
+            egui::Frame::new().fill(c_bg0()).stroke(Stroke::new(1.0, c_line())).corner_radius(CornerRadius::same(16)).inner_margin(Margin::same(if self.look.compact { 16 } else { 28 })).show(ui, |ui| {
             ui.set_min_size(ui.available_size()); // the framed panel always reaches the bottom of the window
-            if self.page != self.shown_page { self.shown_page = self.page; self.gallery.fresh = true; }
+            if self.page != self.shown_page { self.shown_page = self.page; self.gallery.fresh = true; self.look.page_changed(); }
+            ui.set_opacity(self.look.opacity(&ctx));
             match self.page {
                 0 => self.dashboard(ui, &ctx),
                 1 => self.monitor_page(ui, &ctx),
@@ -1025,7 +1036,10 @@ impl App {
                 self.save("refresh_ms", json!(v.parse::<i64>().unwrap_or(500)));
             }
         });
-        if !brightness { return; }
+        if brightness { self.brightness_field(ui, st); }
+    }
+
+    pub(crate) fn brightness_field(&mut self, ui: &mut egui::Ui, st: &Settings) {
         field(ui, "Brightness", |ui| {
             if self.bright_hold.is_none_or(|t| t.elapsed() > Duration::from_millis(1500)) { self.bright = st.brightness as f32; }
             ui.spacing_mut().slider_width = (ui.available_width() - 76.0).max(80.0);
@@ -1251,10 +1265,15 @@ fn main() -> eframe::Result {
     tray::START_HIDDEN.store(if hidden { 5 } else { 0 }, Relaxed);
     // Sign-in start, or "Start Monitor when TURMO opens": bring the display up too (no-op when a Monitor runs).
     if hidden || settings_page::raw().get("autostart_monitor").and_then(Value::as_bool).unwrap_or(false) { std::thread::spawn(|| { start_monitor(); }); }
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1200.0, 760.0]).with_min_inner_size([1200.0, 760.0]).with_title("TURMO Display Control").with_visible(!hidden);
+    // sizes are logical px: the UI font scale multiplies them, so the layout keeps its 1200 x 760 points
+    let saved = settings_page::raw();
+    let (minimal, k) = (appearance::minimal_saved(&saved), appearance::font_scale(&saved));
+    let size = if minimal { appearance::MINIMAL } else { appearance::FULL } * k;
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size(size).with_min_inner_size(size).with_title("TURMO Display Control").with_visible(!hidden)
+        .with_resizable(!minimal).with_maximize_button(!minimal);
     if let Some(icon) = tray::window_icon() { viewport = viewport.with_icon(icon); }
     let opts = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("TURMO", opts, Box::new(move |cc| { let mut app = App::new(cc); app.page = page; app.settings_ui.section = section; Ok(Box::new(app)) }))
+    eframe::run_native("TURMO", opts, Box::new(move |cc| { let mut app = App::new(cc); app.page = page; app.look.tab = page.min(3); app.settings_ui.section = section; Ok(Box::new(app)) }))
 }
 
 #[cfg(test)]
