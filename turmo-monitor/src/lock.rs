@@ -77,11 +77,28 @@ fn acquire_at(p: &std::path::Path, alive: impl Fn(u32) -> bool) -> bool {
         Err(_) => return true, // locking fails (read-only folder): run anyway rather than block monitoring
     }
     let _guard = TakeoverGuard::new();
-    let pid = std::fs::read_to_string(p).ok().and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0); // gone or damaged: stale
+    let read = || std::fs::read_to_string(p).ok().and_then(|s| s.trim().parse::<u32>().ok());
+    // A new holder creates the file, then writes its PID: an empty file may be that instant, not a stale lock.
+    let pid = read().or_else(|| { std::thread::sleep(std::time::Duration::from_millis(200)); read() }).unwrap_or(0); // gone or damaged: stale
     if pid == std::process::id() { return true; }
     if pid != 0 && alive(pid) { return false; }
     let _ = std::fs::remove_file(p);
     write_pid(p).is_ok()
+}
+
+/// Every tick: keep the lock file true. Missing or stale: write our PID back (the GUI then sees us and
+/// will not start a second Monitor). Another live Monitor holds it: Err(its PID), we are the duplicate and must leave.
+pub fn keep_or_yield() -> Result<(), u32> { keep_at(&lock_path(), holder_alive) }
+
+fn keep_at(p: &std::path::Path, alive: impl Fn(u32) -> bool) -> Result<(), u32> {
+    let text = std::fs::read_to_string(p);
+    match text.as_ref().ok().and_then(|s| s.trim().parse::<u32>().ok()) {
+        Some(pid) if pid == std::process::id() => Ok(()),
+        Some(pid) if alive(pid) => Err(pid),
+        Some(_) => { let _ = std::fs::remove_file(p); let _ = write_pid(p); Ok(()) }
+        None if text.is_err() => { let _ = write_pid(p); Ok(()) } // gone
+        None => Ok(()), // being written by a new holder: look again next tick
+    }
 }
 
 /// Removes the lock when dropped, but only if it is ours.
@@ -122,6 +139,22 @@ mod tests {
         assert!(!acquire_at(&p, |pid| pid == 4242), "a running Monitor holds it");
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "4242", "its lock is left alone");
         assert!(acquire_at(&p, |_| false), "a dead holder is stale");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), std::process::id().to_string());
+    }
+    #[test] fn lock_is_written_back_when_it_vanishes() {
+        // The 2026-12-14 case: a Monitor kept running with no lock, the GUI saw "not running" and started a second one.
+        let p = dir("vanish").join("monitor.lock");
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(keep_at(&p, |_| false), Ok(()));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), std::process::id().to_string());
+        assert_eq!(keep_at(&p, |_| false), Ok(()), "ours: nothing to do");
+    }
+    #[test] fn a_duplicate_yields_to_the_live_holder() {
+        let p = dir("dup").join("monitor.lock");
+        std::fs::write(&p, "4242").unwrap();
+        assert_eq!(keep_at(&p, |pid| pid == 4242), Err(4242));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "4242", "the holder's lock is left alone");
+        assert_eq!(keep_at(&p, |_| false), Ok(()), "a dead holder is replaced");
         assert_eq!(std::fs::read_to_string(&p).unwrap(), std::process::id().to_string());
     }
     #[test] fn damaged_lock_is_stale() {

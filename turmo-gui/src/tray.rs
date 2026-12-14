@@ -23,16 +23,16 @@ const ID_QUIT: usize = 4;
 const CLASS: &str = "TurmoTrayWindow";
 
 #[repr(C)]
-struct WndClass { style: u32, proc_: unsafe extern "system" fn(isize, u32, usize, isize) -> isize, cls_extra: i32, wnd_extra: i32, instance: isize,
-    icon: isize, cursor: isize, background: isize, menu: *const u16, class: *const u16 }
+pub(crate) struct WndClass { pub style: u32, pub proc_: unsafe extern "system" fn(isize, u32, usize, isize) -> isize, pub cls_extra: i32, pub wnd_extra: i32, pub instance: isize,
+    pub icon: isize, pub cursor: isize, pub background: isize, pub menu: *const u16, pub class: *const u16 }
 #[repr(C)]
 struct NotifyIcon { size: u32, hwnd: isize, id: u32, flags: u32, callback: u32, icon: isize, tip: [u16; 128], state: u32, state_mask: u32,
     info: [u16; 256], version: u32, info_title: [u16; 64], info_flags: u32, guid: [u8; 16], balloon_icon: isize }
 #[repr(C)]
 #[derive(Default)]
-struct Pt { x: i32, y: i32 }
+pub(crate) struct Pt { pub x: i32, pub y: i32 }
 #[repr(C)]
-struct Msg { hwnd: isize, message: u32, wparam: usize, lparam: isize, time: u32, pt: Pt }
+pub(crate) struct Msg { pub hwnd: isize, pub message: u32, pub wparam: usize, pub lparam: isize, pub time: u32, pub pt: Pt }
 
 unsafe extern "system" {
     fn RegisterClassW(c: *const WndClass) -> u16;

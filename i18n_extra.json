@@ -690,5 +690,25 @@
  "Separate Monitor process: the display keeps running while the window is in the tray": [
   "Processus Moniteur séparé : l'écran continue de tourner quand la fenêtre est dans la zone de notification",
   "Processo Monitor separado: a tela continua funcionando com a janela na área de notificação"
+ ],
+ "Sets up the elevated scheduled task (one Windows prompt).": [
+  "Met en place la tâche planifiée élevée (une seule confirmation Windows).",
+  "Cria a tarefa agendada elevada (uma única confirmação do Windows)."
+ ],
+ "CPU temperature enabled.": [
+  "Température CPU activée.",
+  "Temperatura da CPU ativada."
+ ],
+ "Cannot enable CPU temperature: {e}": [
+  "Impossible d'activer la température CPU : {e}",
+  "Não foi possível ativar a temperatura da CPU: {e}"
+ ],
+ "Loading animation": [
+  "Animation de chargement",
+  "Animação de carregamento"
+ ],
+ "Show the TURMO logo while the window opens.": [
+  "Affiche le logo TURMO pendant l'ouverture de la fenêtre.",
+  "Mostra o logotipo TURMO enquanto a janela abre."
  ]
 }

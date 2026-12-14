@@ -2,7 +2,7 @@
 //! that the Rust Monitor honours: Display, Screen colour, Units, CPU temperature, Port).
 use super::*;
 
-const SECTIONS: [(&str, &str); 8] = [
+const SECTIONS: [(&str, &str); 9] = [
     ("Display", "Orientation and refresh rate of the 3.5″ screen."),
     ("Screen colour", "Match the screen's colours to the previews. Changes reach the running display at once."),
     ("Units", "How values are written on the display."),
@@ -10,8 +10,10 @@ const SECTIONS: [(&str, &str); 8] = [
     ("Port", "Fix the COM port of the display."),
     ("Startup", "How TURMO starts and what the close button does."),
     ("Appearance", "Text size and spacing of this window."),
+    ("Logs", "Keep the log files small: old ones are removed by themselves."),
     ("Language", "Language of this window."),
 ];
+const LOGS: usize = 7;
 /// Off: a click on the tray icon opens the whole window instead of the small panel.
 pub const QUICK_PANEL_KEY: &str = "quick_panel";
 const HELPER_ADDR: &str = "127.0.0.1:18234";
@@ -26,6 +28,11 @@ pub struct SettingsUi {
     port_init: bool,
     helper: Option<bool>,
     helper_polled: Option<Instant>,
+    /// Logs folder (files, bytes), refreshed every 3 s while the Logs section is open.
+    logs: (usize, u64),
+    logs_polled: Option<Instant>,
+    /// Result of the last "Clean now".
+    logs_note: String,
     /// Language offered by a tile, waiting for the answer to the confirmation.
     pub ask_lang: Option<&'static str>,
 }
@@ -34,6 +41,25 @@ pub struct SettingsUi {
 pub(crate) fn helper_up() -> bool {
     let Ok(addr) = HELPER_ADDR.parse() else { return false };
     std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+}
+
+/// Registers the elevated helper task with the installer's own script (one UAC prompt) and waits for the helper to answer.
+/// The paths travel in environment variables, so no quoting can break them.
+fn enable_helper() -> String {
+    let fail = |e: &str| trf("Cannot enable CPU temperature: {e}", &[("e", e)]);
+    let Some(app) = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf)) else { return fail("no install folder") };
+    let (script, dir) = (app.join("installer").join("helper_task.ps1"), app.join("helper"));
+    if !script.is_file() || !dir.join("turmo-helper.exe").is_file() { return fail("helper files not found next to the program"); }
+    let cmd = r#"$p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Action install -Dir "{1}"' -f $env:TURMO_S, $env:TURMO_D); exit $p.ExitCode"#;
+    let st = std::process::Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", cmd])
+        .env("TURMO_S", &script).env("TURMO_D", &dir).creation_flags(NO_WINDOW).status();
+    match st {
+        Ok(s) if s.success() => {}
+        Ok(_) => return fail("cancelled or refused"),
+        Err(e) => return fail(&e.to_string()),
+    }
+    for _ in 0..20 { if helper_up() { return tr("CPU temperature enabled.").into(); } std::thread::sleep(Duration::from_millis(500)); }
+    fail("the helper does not answer")
 }
 
 /// iOS-style switch; true when clicked this frame.
@@ -86,6 +112,10 @@ impl App {
             ui_state.helper = Some(helper_up());
             ui_state.helper_polled = Some(Instant::now());
         }
+        if ui_state.section == LOGS && ui_state.logs_polled.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+            ui_state.logs = guilog::stats();
+            ui_state.logs_polled = Some(Instant::now());
+        }
         header(ui, "Settings", "Global configuration, the USB display and system preferences.");
         let bottom = ui.cursor().min.y + ui.available_height();
         ui.horizontal_top(|ui| {
@@ -108,16 +138,58 @@ impl App {
                         0 => self.section_display(ui, &st),
                         1 => self.section_colour(ui, &st),
                         2 => self.section_units(ui, &st),
-                        3 => self.section_helper(ui),
+                        3 => self.section_helper(ui, ctx),
                         4 => self.section_port(ui, &st),
                         5 => self.section_startup(ui),
                         6 => self.section_appearance(ui),
+                        LOGS => self.section_logs(ui),
                         _ => self.section_language(ui),
                     }
                 });
             });
         });
         self.language_confirm(ctx);
+    }
+
+    fn section_logs(&mut self, ui: &mut egui::Ui) {
+        let on = raw().get("logging_enabled").and_then(Value::as_bool).unwrap_or(true);
+        row(ui, "Write logs", "Turn off to write no log file. Logs help when something goes wrong.", |ui| {
+            if toggle(ui, on) {
+                guilog::set_enabled(!on);
+                *self.note.lock().unwrap() = save_setting("logging_enabled", json!(!on));
+            }
+        });
+        let (days, mb) = guilog::rules();
+        let pick = |ui: &mut egui::Ui, key: &str, cur: u32, all: &[u32]| {
+            let labels: Vec<(String, String)> = all.iter().map(|v| (v.to_string(), v.to_string())).collect();
+            let opts: Vec<(&str, &str)> = labels.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            segmented(ui, &cur.to_string(), &opts).map(|v| save_setting(key, json!(v.parse::<u32>().unwrap_or(cur))))
+        };
+        let mut saved = None;
+        row(ui, "Keep logs for", "Days an old log file is kept.", |ui| saved = saved.take().or(pick(ui, "log_keep_days", days, &guilog::KEEP_DAYS)));
+        row(ui, "Size limit", "Megabytes in all; the oldest logs go first.", |ui| saved = saved.take().or(pick(ui, "log_max_mb", mb, &guilog::MAX_MB)));
+        if let Some(n) = saved { *self.note.lock().unwrap() = n; self.settings_ui.logs_note.clear(); }
+        let (n, bytes) = self.settings_ui.logs;
+        let now = format!("{n} {}, {:.1} MB{}", tr("files"), bytes as f64 / 1048576.0, if self.settings_ui.logs_note.is_empty() { String::new() } else { format!("\n{}", self.settings_ui.logs_note) });
+        row_raw(ui, tr("Now"), &now, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                if small_btn(ui, "Open folder").clicked() {
+                    let dir = guilog::dir();
+                    let _ = std::fs::create_dir_all(&dir);
+                    if std::process::Command::new("explorer").arg(&dir).creation_flags(NO_WINDOW).spawn().is_err() {
+                        self.settings_ui.logs_note = tr("Could not open the logs folder").into();
+                    }
+                }
+                if small_btn(ui, "Clean now").clicked() {
+                    let (removed, freed) = guilog::sweep(days, mb);
+                    self.settings_ui.logs_note = if removed == 0 { tr("Nothing to remove: every log is within the days and the size you chose.").into() }
+                        else { format!("{removed} {}, {:.1} MB", tr("files removed"), freed as f64 / 1048576.0) };
+                    self.settings_ui.logs = guilog::stats();
+                    self.settings_ui.logs_polled = Some(Instant::now());
+                }
+            });
+        });
     }
 
     fn section_language(&mut self, ui: &mut egui::Ui) {
@@ -207,7 +279,7 @@ impl App {
         }
     }
 
-    fn section_helper(&mut self, ui: &mut egui::Ui) {
+    fn section_helper(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let txt = match self.settings_ui.helper {
             Some(true) => trf("Helper: running ({addr})", &[("addr", HELPER_ADDR)]),
             Some(false) => tr("Helper: not running").to_string(),
@@ -216,8 +288,12 @@ impl App {
         row_raw(ui, tr("Temperature helper"), &txt, |ui| {
             if small_btn(ui, "Check again").clicked() { self.settings_ui.helper = Some(helper_up()); self.settings_ui.helper_polled = Some(Instant::now()); }
         });
-        row(ui, "Install or remove", "The elevated scheduled task is set up by the installer, not from this window.", |ui| {
-            ui.add_enabled(false, egui::Button::new(tr("Enable CPU temperature")));
+        let free = self.settings_ui.helper != Some(true) && !*self.busy.lock().unwrap();
+        row(ui, "Install or remove", "Sets up the elevated scheduled task (one Windows prompt).", |ui| {
+            if ui.add_enabled(free, egui::Button::new(tr("Enable CPU temperature"))).clicked() {
+                self.run(ctx, || { let m = enable_helper(); crate::guilog::line(&format!("helper: {m}")); m });
+                self.settings_ui.helper = None;
+            }
         });
         row(ui, "PawnIO driver", "Needed by the helper on some CPUs.", |ui| {
             if small_btn(ui, "Get PawnIO (pawnio.eu)").clicked() {
@@ -246,6 +322,7 @@ impl App {
             ("close_to_tray", "Hide to tray on close", "The close button sends the window to the tray. Off: it quits TURMO.", true),
             ("autostart_monitor", "Start Monitor when TURMO opens", "Brings the display up as soon as the window opens.", false),
             (QUICK_PANEL_KEY, "Quick panel on tray click", "A click on the tray icon opens a small panel above the taskbar; a double click opens this window.", true),
+            (crate::SPLASH_KEY, "Loading animation", "Show the TURMO logo while the window opens.", true),
         ] {
             let on = raw().get(key).and_then(Value::as_bool).unwrap_or(dflt);
             row(ui, title, desc, |ui| { if toggle(ui, on) { *self.note.lock().unwrap() = save_setting(key, json!(!on)); } });

@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.1";
-pub const VERSION_TAG: &str = "v0.4.1.1";
+pub const VERSION: &str = "0.4.1.3";
+pub const VERSION_TAG: &str = "v0.4.1.3";
 
 mod appearance;
 mod diagnostics_page;
@@ -27,6 +27,8 @@ mod i18n_table;
 mod minimal_view;
 mod quick_panel;
 mod settings_page;
+mod splash;
+mod splash_frames;
 mod startup;
 mod theme_editor;
 mod tray;
@@ -125,6 +127,11 @@ fn sampler(ctx: egui::Context, shared: Arc<Mutex<Shared>>) {
 
 // ---- Monitor control ----
 
+/// Setting `splash` (default on): the logo animation while the window opens.
+pub const SPLASH_KEY: &str = "splash";
+/// The window was hidden for the logo and waits for it to end.
+static SPLASH_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn monitor_exe() -> Option<PathBuf> {
     let beside = std::env::current_exe().ok()?.parent()?.join("turmo-monitor.exe");
     [std::env::var_os("TURMO_MONITOR_EXE").map(PathBuf::from), Some(beside)].into_iter().flatten().find(|p| p.is_file())
@@ -157,7 +164,7 @@ fn start_monitor() -> String {
     if let Some(pid) = lock::holder_pid() { return trf("A Monitor already runs (PID {pid}).", &[("pid", &pid.to_string())]); }
     let _ = std::fs::remove_file(lock::stop_request_path());
     match command(&["--run"]).and_then(|mut c| c.spawn().map_err(|e| e.to_string())) {
-        Ok(child) => { OWN_MONITOR.store(child.id(), std::sync::atomic::Ordering::Relaxed); tr("Monitor started.").into() }
+        Ok(child) => { guilog::line(&format!("monitor: started PID {}", child.id())); OWN_MONITOR.store(child.id(), std::sync::atomic::Ordering::Relaxed); tr("Monitor started.").into() }
         Err(e) => trf("Cannot start the Monitor: {e}", &[("e", &e)]),
     }
 }
@@ -165,12 +172,14 @@ fn start_monitor() -> String {
 /// Graceful stop through the request file, then (after 12 s) a kill of that exact PID tree.
 fn stop_monitor() -> String {
     let Some(pid) = lock::holder_pid() else { return tr("The Monitor is not running.").into() };
+    guilog::line(&format!("monitor: stop requested, PID {pid}"));
     let _ = std::fs::write(lock::stop_request_path(), b"stop");
     for _ in 0..60 {
-        if lock::holder_pid() != Some(pid) { return tr("Monitor stopped.").into(); }
+        if lock::holder_pid() != Some(pid) { guilog::line("monitor: stopped"); return tr("Monitor stopped.").into(); }
         std::thread::sleep(Duration::from_millis(200));
     }
     let _ = std::fs::remove_file(lock::stop_request_path());
+    guilog::line(&format!("monitor: PID {pid} did not answer in 12 s, killed"));
     let killed = std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(NO_WINDOW).status();
     if killed.is_ok_and(|s| s.success()) { link::clear_status(); tr("Monitor did not answer: stopped by force.").into() } else { tr("Cannot stop the Monitor.").into() }
 }
@@ -243,14 +252,22 @@ fn theme_swatch(dir: &str) -> (String, Color32, Color32) {
 
 /// (state name, port) written by the running Monitor.
 /// Milliseconds the Monitor took to write its last frame to the port (None: not measured yet).
-fn link_write_ms() -> Option<f64> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(link::status_path()).ok()?).ok()?;
-    v["write_ms"].as_f64()
-}
+fn link_write_ms() -> Option<f64> { trusted_status()?["write_ms"].as_f64() }
 
 fn link_status() -> Option<(String, String)> {
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(link::status_path()).ok()?).ok()?;
+    let v = trusted_status()?;
     Some((v["state"].as_str()?.to_string(), v["port"].as_str().unwrap_or("").to_string()))
+}
+
+fn trusted_status() -> Option<Value> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(link::status_path()).ok()?).ok()?;
+    status_is_current(&v, lock::holder_pid(), link::unix_now()).then_some(v)
+}
+
+/// A status file the GUI may show: written in the last 10 s, and by the Monitor that holds the lock (a second Monitor
+/// stuck in "busy" used to overwrite the first one's "connected": the chip flickered to "Waiting for the display").
+fn status_is_current(v: &Value, holder: Option<u32>, now: f64) -> bool {
+    v["time"].as_f64().is_some_and(|t| now - t < 10.0) && v["pid"].as_u64().is_none_or(|p| Some(p as u32) == holder)
 }
 
 // ---- window ----
@@ -759,6 +776,11 @@ impl eframe::App for App {
         if [3, 10, 30, 60].contains(&ui.ctx().cumulative_pass_nr()) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::SetTheme(if LIGHT.load(Relaxed) { egui::SystemTheme::Light } else { egui::SystemTheme::Dark }));
         }
+        splash::step("frame");
+        if SPLASH_HELD.load(Relaxed) && splash::done() { // the logo is gone: show the window (or never hide it, if it was not hidden yet)
+            SPLASH_HELD.store(false, Relaxed);
+            if tray::START_HIDDEN.swap(0, Relaxed) == 0 { tray::show(); }
+        }
         if tray::ready() && tray::START_HIDDEN.load(Relaxed) > 0 && tray::START_HIDDEN.fetch_sub(1, Relaxed) == 1 { tray::hide(); }
         if tray::ready() && ui.ctx().input(|i| i.viewport().close_requested()) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -1259,30 +1281,45 @@ fn smoke(out: &str) {
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--splash-only") { splash::start(); for n in ["settings", "monitor", "window", "app", "frame"] { splash::step(n); } while !splash::done() { std::thread::sleep(std::time::Duration::from_millis(20)); } return Ok(()); } // look at the logo alone
     if let Some(i) = args.iter().position(|a| a == "--smoke") { smoke(args.get(i + 1).map_or("smoke.txt", |s| s)); return Ok(()); }
     let page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
     let section = args.iter().position(|a| a == "--section").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
     if !tray::first_instance() { return Ok(()); }
+    let hidden = args.iter().any(|a| a == "--startup"); // started by Windows at sign-in: window stays in the tray
+    // the logo shows first; the window is built behind it, hidden, and shown when the logo is gone
+    if !hidden && settings_page::raw().get(SPLASH_KEY).and_then(Value::as_bool).unwrap_or(true) { splash::start(); SPLASH_HELD.store(true, Relaxed); }
     guilog::init();
     i18n::init();
-    let hidden = args.iter().any(|a| a == "--startup"); // started by Windows at sign-in: window stays in the tray
-    tray::START_HIDDEN.store(if hidden { 5 } else { 0 }, Relaxed);
+    tray::START_HIDDEN.store(if hidden || SPLASH_HELD.load(Relaxed) { 5 } else { 0 }, Relaxed);
+    splash::step("settings");
     // Sign-in start, or "Start Monitor when TURMO opens": bring the display up too (no-op when a Monitor runs).
     if hidden || settings_page::raw().get("autostart_monitor").and_then(Value::as_bool).unwrap_or(false) { std::thread::spawn(|| { start_monitor(); }); }
+    splash::step("monitor");
     // sizes are logical px: the UI font scale multiplies them, so the layout keeps its 1200 x 760 points
     let saved = settings_page::raw();
     let (minimal, k) = (appearance::minimal_saved(&saved), appearance::font_scale(&saved));
     let size = if minimal { appearance::MINIMAL } else { appearance::FULL } * k;
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size(size).with_min_inner_size(size).with_title("TURMO Display Control").with_visible(!hidden)
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size(size).with_min_inner_size(size).with_title("TURMO Display Control").with_visible(!hidden && !SPLASH_HELD.load(Relaxed))
         .with_resizable(!minimal).with_maximize_button(!minimal);
     if let Some(icon) = tray::window_icon() { viewport = viewport.with_icon(icon); }
     let opts = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("TURMO", opts, Box::new(move |cc| { let mut app = App::new(cc); app.page = page; app.look.tab = page.min(3); app.settings_ui.section = section; Ok(Box::new(app)) }))
+    eframe::run_native("TURMO", opts, Box::new(move |cc| { splash::step("window"); let mut app = App::new(cc); splash::step("app"); app.page = page; app.look.tab = page.min(3); app.settings_ui.section = section; Ok(Box::new(app)) }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test] fn status_from_a_stale_file_or_another_monitor_is_not_shown() {
+        let s = |t: f64, pid: Option<u32>| json!({"state": "connected", "time": t, "pid": pid});
+        assert!(status_is_current(&s(100.0, Some(7)), Some(7), 105.0), "fresh and from the lock holder");
+        assert!(!status_is_current(&s(100.0, Some(7)), Some(7), 111.0), "older than 10 s: the Monitor is gone");
+        assert!(!status_is_current(&s(100.0, Some(8)), Some(7), 101.0), "a second Monitor's file is not the holder's");
+        assert!(!status_is_current(&s(100.0, Some(7)), None, 101.0), "no Monitor holds the lock");
+        assert!(status_is_current(&json!({"state": "connected", "time": 100.0}), Some(7), 101.0), "an older Monitor writes no pid");
+        assert!(!status_is_current(&json!({"state": "connected"}), Some(7), 101.0), "no time: not trusted");
+    }
 
     #[test] fn segment_fill() {
         assert_eq!(lit_segments(0.0), 0);

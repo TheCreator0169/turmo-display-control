@@ -133,7 +133,7 @@ impl StatusFile {
         if let Some((s, t)) = self.last { if s == e.state && now.duration_since(t).as_secs_f64() < 2.0 { return; } }
         let path = status_path();
         let tmp = path.with_extension("tmp");
-        let body = serde_json::json!({"state": e.state.name(), "port": e.port, "attempt": e.attempt, "since": e.since, "time": unix_now(), "write_ms": last_write_ms()});
+        let body = serde_json::json!({"state": e.state.name(), "port": e.port, "attempt": e.attempt, "since": e.since, "time": unix_now(), "pid": std::process::id(), "write_ms": last_write_ms()});
         let _ = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
         if std::fs::write(&tmp, body.to_string()).and_then(|_| std::fs::rename(&tmp, &path)).is_ok() { self.last = Some((e.state, now)); }
     }

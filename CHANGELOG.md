@@ -3,6 +3,23 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.3 (2026-12-14)
+---------------------
+- New: start-up logo animation (as in v3, redone in Rust). A transparent 400x240 window shows the grey T, then the logo wipes in
+  from left to right as the start-up progresses, then the main window opens. Not shown for the hidden start with Windows.
+- Settings > Startup: "Loading animation" switch (on by default).
+
+v0.4.1.2 (2026-12-14)
+---------------------
+- Fixed: the sidebar chip no longer flips between "TURMO" and "Waiting for the display" while the display works. Cause: two
+  Monitors could run at once (the second lost the lock check and kept waiting for COM4) and both wrote the status file.
+  The Monitor now re-checks its lock every tick and a duplicate leaves; the window ignores a stale status or one written by
+  another Monitor.
+- Settings > CPU temperature: "Enable CPU temperature" works (one Windows prompt) when the helper task is missing.
+- Settings > Logs (as in v3): write logs on/off, keep for 1-30 days, size limit 10-100 MB, "Clean now", "Open folder".
+  Old logs are removed at start and once a day.
+- The window log (gui.log) records Monitor start / stop.
+
 v0.4.1.1 (2026-12-14)
 ---------------------
 - The project is now the Rust version (egui): GUI, Monitor and CPU temperature helper, all native, no Python.

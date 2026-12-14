@@ -259,7 +259,9 @@ fn live(o: Run) -> i32 {
     let (start, mut frames, mut last) = (Instant::now(), 0u32, Instant::now());
     println!("[turmo] Live mode: theme {dir}, {}, refresh {} s (Ctrl+C to stop, lock: {})", if landscape { "landscape" } else { "portrait" }, first.refresh_seconds(), lock::lock_path().display());
     let mut warned_size = false;
+    let mut duplicate = false;
     while o.seconds.is_none_or(|s| start.elapsed().as_secs() < s) {
+        if let Err(pid) = lock::keep_or_yield() { println!("[turmo] Another Monitor (PID {pid}) holds the lock: leaving."); duplicate = true; break; }
         if lock::stop_requested() { println!("[turmo] Stop requested via stop file, exiting gracefully."); break; }
         if lock::stopping() { println!("[turmo] Stopping."); break; }
         let tick = Instant::now();
@@ -330,7 +332,7 @@ fn live(o: Run) -> i32 {
         std::thread::sleep(interval.saturating_sub(tick.elapsed()));
     }
     link.close();
-    link::clear_status();
+    if !duplicate { link::clear_status(); } // the status file is then the holder's
     println!("{frames} frames in {:?}", start.elapsed());
     0
 }

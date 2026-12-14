@@ -1,9 +1,9 @@
-; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.1 turmo.iss
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.3 turmo.iss
 ; Own AppId and own folder: installs NEXT TO v3 (no overwrite). Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together
 ; (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.4.1.1"
+  #define AppVersion "v0.4.1.3"
 #endif
 
 [Setup]
