@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.13";
-pub const VERSION_TAG: &str = "v0.4.1.13";
+pub const VERSION: &str = "0.4.1.16";
+pub const VERSION_TAG: &str = "v0.4.1.16";
 
 mod appearance;
 mod diagnostics_page;
@@ -1321,6 +1321,7 @@ fn main() -> eframe::Result {
     let page = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
     let section = args.iter().position(|a| a == "--section").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(0);
     if !tray::first_instance() { return Ok(()); }
+    startup::register_app_name();
     let hidden = args.iter().any(|a| a == "--startup"); // started by Windows at sign-in: window stays in the tray
     // the logo shows first; the window is built behind it, hidden, and shown when the logo is gone
     if !hidden && settings_page::raw().get(SPLASH_KEY).and_then(Value::as_bool).unwrap_or(true) { splash::start(); SPLASH_HELD.store(true, Relaxed); }

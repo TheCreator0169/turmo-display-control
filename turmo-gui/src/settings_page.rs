@@ -17,6 +17,7 @@ const SECTIONS: [(&str, &str); 10] = [
 const LOGS: usize = 7;
 /// Off: a click on the tray icon opens the whole window instead of the small panel.
 pub const QUICK_PANEL_KEY: &str = "quick_panel";
+pub const LINK_NOTICE_KEY: &str = "link_notice";
 const HELPER_ADDR: &str = "127.0.0.1:18234";
 const CTRL_W: f32 = 270.0;
 
@@ -84,18 +85,32 @@ pub fn row_raw(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(
 }
 
 /// Same, with the description drawn by the caller (a clickable path, for one).
+/// The control keeps the width it really took (measured one frame ago): the text beside it wraps in what is left, and when
+/// that is under 160 px (a narrow window, five buttons) the control goes under the text.
 pub fn row_with(ui: &mut egui::Ui, title: &str, desc: impl FnOnce(&mut egui::Ui), control: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(2.0);
     ui.separator();
     ui.add_space(2.0);
-    ui.horizontal(|ui| {
+    let id = ui.scope_id().with(("settings-row-control", title));
+    let ctrl_w = ui.ctx().data(|d| d.get_temp::<f32>(id)).unwrap_or(CTRL_W);
+    let measured = |ui: &mut egui::Ui, control: Box<dyn FnOnce(&mut egui::Ui) + '_>| { ui.push_id("control", control); ui.min_rect().width() }; // same ids whichever way the row is laid out
+    let used = if ui.available_width() - ctrl_w - 16.0 < 160.0 {
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - CTRL_W - 16.0).max(160.0));
             ui.label(egui::RichText::new(title).size(14.0).strong());
             desc(ui);
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| control(ui));
-    });
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), ui.spacing().interact_size.y), egui::Layout::right_to_left(egui::Align::Center), |ui| measured(ui, Box::new(control))).inner
+        }).inner
+    } else {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width() - ctrl_w - 16.0);
+                ui.label(egui::RichText::new(title).size(14.0).strong());
+                desc(ui);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| measured(ui, Box::new(control))).inner
+        }).inner
+    };
+    if (used - ctrl_w).abs() > 1.0 { ui.ctx().data_mut(|d| d.insert_temp(id, used)); ui.ctx().request_discard("settings row: control width measured"); ui.ctx().request_repaint(); }
 }
 
 /// Reads settings.json as a JSON object (empty when missing).
@@ -379,6 +394,7 @@ impl App {
             ("autostart_monitor", "Start Monitor when TURMO opens", "Brings the display up as soon as the window opens.", false),
             (QUICK_PANEL_KEY, "Quick panel on tray click", "A click on the tray icon opens a small panel above the taskbar; a double click opens this window.", true),
             (crate::SPLASH_KEY, "Loading animation", "Show the TURMO logo while the window opens.", true),
+            (LINK_NOTICE_KEY, "Windows notification", "A message from the tray icon when the display is disconnected or connected again.", true),
         ] {
             let on = raw().get(key).and_then(Value::as_bool).unwrap_or(dflt);
             row(ui, title, desc, |ui| { if toggle(ui, on) { *self.note.lock().unwrap() = save_setting(key, json!(!on)); } });
@@ -400,6 +416,28 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wide_control_never_covers_the_text_beside_it() {
+        // 5 buttons (about 330 px) and a long French sentence: in narrow windows the control goes under the text, in wide ones beside it.
+        let desc_text = "Nombre de jours pendant lesquels un ancien journal est gardé, puis supprimé au démarrage suivant.";
+        for width in [360.0_f32, 400.0, 540.0, 900.0, 1200.0] {
+            let ctx = egui::Context::default();
+            for frame in 0..3 { // the control width is measured on the first frame and used on the next
+                let rects = std::cell::Cell::new((egui::Rect::NOTHING, egui::Rect::NOTHING));
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 600.0))), ..Default::default() };
+                let _ = ctx.run_ui(input, |ui| { {
+                    row_with(ui, "Garder les journaux",
+                        |ui| { rects.set((ui.label(desc_text).rect, rects.get().1)); },
+                        |ui| { let r = ui.scope(|ui| { for n in ["1", "3", "7", "14", "30"] { ui.add_sized([60.0, 26.0], egui::Button::new(n)); } }).response.rect; rects.set((rects.get().0, r)); });
+                } });
+                let (text, control) = rects.get();
+                assert!(text.is_finite() && control.is_finite(), "width {width}, frame {frame}: a rect was never drawn");
+                assert!(!text.intersects(control), "width {width}, frame {frame}: text {text:?} is covered by the control {control:?}");
+                if width < 450.0 { assert!(control.min.y >= text.max.y, "width {width}: the control should be under the text ({text:?} / {control:?})"); }
+            }
+        }
+    }
 
     #[test]
     fn nested_save_keeps_the_other_keys() {

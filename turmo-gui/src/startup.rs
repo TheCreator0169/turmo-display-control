@@ -36,11 +36,13 @@ fn current_in(name: &str) -> Option<String> {
 }
 
 /// Some(cmd) writes the value, None removes it (removing a missing value is fine).
-fn set_in(name: &str, cmd: Option<&str>) -> Result<(), String> {
+fn set_in(name: &str, cmd: Option<&str>) -> Result<(), String> { put(RUN, name, cmd) }
+
+fn put(subkey: &str, name: &str, cmd: Option<&str>) -> Result<(), String> {
     unsafe {
         let mut key = 0isize;
-        let r = RegCreateKeyExW(HKCU, wide(RUN).as_ptr(), 0, std::ptr::null(), 0, 0x2001F /* KEY_ALL_ACCESS */, std::ptr::null(), &mut key, std::ptr::null_mut());
-        if r != 0 { return Err(format!("cannot open the Run key (error {r})")); }
+        let r = RegCreateKeyExW(HKCU, wide(subkey).as_ptr(), 0, std::ptr::null(), 0, 0x2001F /* KEY_ALL_ACCESS */, std::ptr::null(), &mut key, std::ptr::null_mut());
+        if r != 0 { return Err(format!("cannot open the registry key {subkey} (error {r})")); }
         let r = match cmd {
             Some(c) => { let w = wide(c); RegSetValueExW(key, wide(name).as_ptr(), 0, 1, w.as_ptr() as *const u8, (w.len() * 2) as u32) }
             None => match RegDeleteValueW(key, wide(name).as_ptr()) { 2 => 0, e => e }, // 2 = not found
@@ -48,6 +50,15 @@ fn set_in(name: &str, cmd: Option<&str>) -> Result<(), String> {
         RegCloseKey(key);
         if r == 0 { Ok(()) } else { Err(format!("registry write failed (error {r})")) }
     }
+}
+
+/// Windows labels the tray notifications with the exe name ("turmo-gui.exe") unless the process has an application id with a
+/// display name. This names it for this process; the installer writes the same key (and removes it on uninstall).
+pub const APP_ID: &str = "TURMO.DisplayControl";
+pub fn register_app_name() {
+    unsafe extern "system" { fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> i32; }
+    let _ = put(&format!(r"Software\Classes\AppUserModelId\{APP_ID}"), "DisplayName", Some("TURMO Display Control"));
+    unsafe { SetCurrentProcessExplicitAppUserModelID(wide(APP_ID).as_ptr()) };
 }
 
 #[cfg(test)]

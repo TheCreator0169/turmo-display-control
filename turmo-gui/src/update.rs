@@ -99,10 +99,17 @@ fn curl_reason(code: Option<i32>, stderr: String) -> String {
     }
 }
 
-/// Removes the installer folders of earlier updates (`turmo-update-*` in the temp folder): 12 MB each. One still in use is skipped.
+/// A leftover `turmo-update-*` folder: only one older than an hour goes (a download stops after 10 minutes), so a second
+/// TURMO window that is downloading right now keeps its folder.
+fn stale_download(name: &str, age: Duration) -> bool { name.starts_with("turmo-update-") && age > Duration::from_secs(3600) }
+
+/// Removes the installer folders of earlier updates (12 MB each). One still in use is skipped.
 fn clean_old_downloads() {
     let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return };
-    for e in rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("turmo-update-") && e.path().is_dir()) { let _ = std::fs::remove_dir_all(e.path()); }
+    for e in rd.flatten().filter(|e| e.path().is_dir()) {
+        let age = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).unwrap_or_default();
+        if stale_download(&e.file_name().to_string_lossy(), age) { let _ = std::fs::remove_dir_all(e.path()); }
+    }
 }
 
 fn sha256_of(path: &std::path::Path) -> Option<String> {
@@ -280,6 +287,13 @@ mod tests {
         assert!(curl_reason(Some(22), "curl: (22) The requested URL returned error: 404".into()).contains("server answered with an error"), "404 is not a lost connection");
         assert_eq!(curl_reason(Some(35), "ssl".into()), "ssl");
         assert_eq!(curl_reason(None, "  ".into()), "The download failed.");
+    }
+
+    #[test] fn only_an_old_update_folder_is_cleaned() {
+        let (old, fresh) = (Duration::from_secs(7200), Duration::from_secs(60));
+        assert!(stale_download("turmo-update-12-345", old));
+        assert!(!stale_download("turmo-update-12-345", fresh), "another window may be downloading into it");
+        assert!(!stale_download("other-folder", old));
     }
 
     #[test] fn checksum_lines() {

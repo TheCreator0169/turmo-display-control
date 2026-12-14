@@ -262,7 +262,9 @@ fn refresh_tip(hwnd: isize) {
     // A Monitor that runs but has no current status (stale file) counts as a link that is down, not as "no Monitor".
     let watched = if turmo_monitor::lock::holder_pid().is_some() { Some(state.as_deref().unwrap_or("retrying")) } else { None };
     let event = WATCH.lock().ok().and_then(|mut w| w.step(watched));
+    let notify_on = crate::settings_page::raw().get(crate::settings_page::LINK_NOTICE_KEY).and_then(serde_json::Value::as_bool).unwrap_or(true);
     match event {
+        _ if !notify_on => {}
         Some(LinkEvent::Lost) => balloon(hwnd, crate::tr("Display disconnected")),
         Some(LinkEvent::Back) => balloon(hwnd, crate::tr("Display connected again")),
         None => {}

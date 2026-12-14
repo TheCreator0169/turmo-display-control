@@ -778,5 +778,21 @@
  "Test image failed: {e}": [
   "Échec de l'image de test : {e}",
   "Falha na imagem de teste: {e}"
+ ],
+ "GitHub did not give the file (the server answered with an error).": [
+  "GitHub n'a pas fourni le fichier (le serveur a répondu par une erreur).",
+  "O GitHub não forneceu o ficheiro (o servidor respondeu com um erro)."
+ ],
+ "The download failed.": [
+  "Le téléchargement a échoué.",
+  "A transferência falhou."
+ ],
+ "Windows notification": [
+  "Notification Windows",
+  "Notificação do Windows"
+ ],
+ "A message from the tray icon when the display is disconnected or connected again.": [
+  "Un message depuis l'icône de la zone de notification quand l'écran est déconnecté ou reconnecté.",
+  "Uma mensagem no ícone da área de notificação quando o ecrã é desligado ou ligado de novo."
  ]
 }

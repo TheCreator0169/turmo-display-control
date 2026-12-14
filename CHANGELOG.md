@@ -3,6 +3,20 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.16 (2026-12-14)
+---------------------
+- Fix: in Settings, the description text of a row (for example "Keep the logs") wraps and is no longer covered by the buttons beside it in a narrow window; when too little room is left, the buttons go under the text.
+
+v0.4.1.15 (2026-12-14)
+---------------------
+- Fix: the Windows notification (display disconnected / connected again) is labelled "TURMO Display Control" instead of "turmo-gui.exe".
+
+v0.4.1.14 (2026-12-14)
+---------------------
+- New: Settings > Startup, "Windows notification" switches the tray message on or off when the display is disconnected or connected again (on by default).
+- Fix: Update, a second TURMO window can no longer delete the installer another window is downloading (only update folders older than an hour are cleaned).
+- Fix: French and Portuguese for the two new Update error texts and the new switch.
+
 v0.4.1.13 (2026-12-14)
 ---------------------
 - Security: the installer only accepts a folder under Program Files (the CPU temperature helper runs with administrator rights, so its folder must not be writable by normal programs).
