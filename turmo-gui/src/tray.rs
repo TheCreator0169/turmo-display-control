@@ -104,7 +104,7 @@ fn window() -> isize {
 
 /// False when another GUI already runs: that one is brought to the front and this process should exit.
 pub fn first_instance() -> bool {
-    let m = unsafe { CreateMutexW(std::ptr::null(), 0, wide("Local\\TURMO-v4-GUI").as_ptr()) };
+    let m = unsafe { CreateMutexW(std::ptr::null(), 0, wide("Local\\TURMO-GUI").as_ptr()) };
     if m != 0 && unsafe { GetLastError() } == 183 { // ERROR_ALREADY_EXISTS
         let h = unsafe { FindWindowW(std::ptr::null(), wide(TITLE).as_ptr()) };
         if h != 0 { unsafe { ShowWindow(h, SW_RESTORE); SetForegroundWindow(h); } }

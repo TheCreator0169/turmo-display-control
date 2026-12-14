@@ -3,6 +3,20 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.5 (2026-12-14)
+---------------------
+- Installer: the "Start TURMO Display Control" box on the last page now starts the app as the normal user (`runasoriginaluser`),
+  not elevated. Two freezes in `gui.log` (v4.0.7 on 2026-12-13, v0.4.1.4 on 2026-12-14) both happened on the first start launched
+  by the installer, which was elevated; a start from the Start menu was fine.
+- turmo-helper.exe now has the TURMO icon (it had none).
+- gui.log: when the window freezes, the line now also says the last step the UI thread reached.
+
+v0.4.1.4 (2026-12-14)
+---------------------
+- Installer: one name, "TURMO Display Control" (folder, Start menu, Windows entry, shortcuts). The word "v4" is gone. It uses the
+  Windows entry of v3, so an install over v3 is an upgrade, and it removes the "TURMO Display Control v4" install of v0.4.1.1 to v0.4.1.3
+  (settings and themes are kept).
+
 v0.4.1.3 (2026-12-14)
 ---------------------
 - New: start-up logo animation (as in v3, redone in Rust). A transparent 400x240 window shows the grey T, then the logo wipes in

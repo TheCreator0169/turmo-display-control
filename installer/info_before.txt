@@ -7,7 +7,7 @@ What the task does:
 - it only reads the CPU temperature (through the PawnIO driver, which is installed separately) and answers the TURMO app on this PC only;
 - the uninstaller removes it.
 
-This version installs next to TURMO v3, in its own folder. The task is shared: it now starts the v4 helper instead of the v3 one.
+This version installs in the "TURMO Display Control" folder and replaces an older TURMO install there (v3, or the first v0.4 builds). Your settings and themes are kept. The task keeps its name: it now starts the new helper.
 
 TURMO sends nothing over the network.
 

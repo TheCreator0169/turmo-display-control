@@ -1,4 +1,4 @@
-﻿//! TURMO v4 Monitor, step 1: COM link and frames (TURZX "turing-rev-a" 3.5" protocol).
+﻿//! TURMO Monitor, step 1: COM link and frames (TURZX "turing-rev-a" 3.5" protocol).
 //! std only: Win32 calls are declared by hand, no crate to download.
 use turmo_monitor::{diff, link, lock, render, settings, telemetry};
 use std::ffi::c_void;
@@ -397,7 +397,7 @@ fn main() {
             }
         }
         Some("--run") => std::process::exit(live(Run::parse(&args))),
-        _ => println!("turmo-monitor v4  --check | --test-image [--landscape] | --render <theme.json> [--png f] [--send] | --run [--theme NAME] [--themes DIR] [--portrait|--landscape] [--port COMx] [--seconds N]"),
+        _ => println!("turmo-monitor  --check | --test-image [--landscape] | --render <theme.json> [--png f] [--send] | --run [--theme NAME] [--themes DIR] [--portrait|--landscape] [--port COMx] [--seconds N]"),
     }
 }
 

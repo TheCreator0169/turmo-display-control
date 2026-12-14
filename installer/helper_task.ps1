@@ -1,4 +1,4 @@
-# TURMO v4: registers or removes the elevated scheduled task "TURMO CpuTemp Helper" (same task name as v3, now running turmo-helper.exe).
+# TURMO: registers or removes the elevated scheduled task "TURMO CpuTemp Helper" (the task of v3 kept its name, now running turmo-helper.exe).
 # Run by the installer (already admin). Usage: helper_task.ps1 -Action install|remove|stop-app -Dir <folder>
 #   install:  -Dir = folder with turmo-helper.exe
 #   remove:   -Dir = same folder; also stops the v3 helpers of an older install by exact path (never by name)

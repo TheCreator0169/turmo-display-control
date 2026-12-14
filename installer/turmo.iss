@@ -1,18 +1,19 @@
-; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.3 turmo.iss
-; Own AppId and own folder: installs NEXT TO v3 (no overwrite). Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together
-; (the lookup order both exes use without env vars); the helper in helper\.
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.5 turmo.iss
+; One product, one name: "TURMO Display Control", one folder, the AppId of v3 (an install over v3 is an upgrade, one Windows entry).
+; The first v0.4 builds used their own entry and folder "... v4": PrepareToInstall removes that install (settings stay).
+; Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.4.1.3"
+  #define AppVersion "v0.4.1.5"
 #endif
 
 [Setup]
-AppId={{5D2F7A38-1C4E-4B9A-8E63-A7C0B4D91E24}
-AppName=TURMO Display Control v4
+AppId={{B6E1D9C4-6C0F-4B7A-9E54-2F7A1D3C8B05}
+AppName=TURMO Display Control
 AppVersion={#AppVersion}
 AppPublisher=TURMO
-DefaultDirName={autopf}\TURMO Display Control v4
-DefaultGroupName=TURMO Display Control v4
+DefaultDirName={autopf}\TURMO Display Control
+DefaultGroupName=TURMO Display Control
 UninstallDisplayIcon={app}\turmo-logo.ico
 SetupIconFile=turmo.ico
 LicenseFile=..\LICENSE
@@ -47,10 +48,16 @@ Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 Type: files; Name: "{autodesktop}\TURMO Display Control v4.lnk"
+; leftovers of the v3 (PyInstaller) install in the same folder
+Type: files; Name: "{app}\TURMO-Display-Control.exe"
+Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\TURMO-Monitor"
+Type: filesandordirs; Name: "{app}\TURMO-CpuTempHelper"
+Type: filesandordirs; Name: "{app}\TURMO-CpuTempHelper-rs"
 Type: files; Name: "{app}\turmo.ico"
 
 [Icons]
-Name: "{group}\TURMO Display Control v4"; Filename: "{app}\turmo-gui.exe"; IconFilename: "{app}\turmo-logo.ico"
+Name: "{group}\TURMO Display Control"; Filename: "{app}\turmo-gui.exe"; IconFilename: "{app}\turmo-logo.ico"
 Name: "{autodesktop}\TURMO"; Filename: "{app}\turmo-gui.exe"; IconFilename: "{app}\turmo-logo.ico"; Tasks: desktopicon
 
 [Registry]
@@ -60,13 +67,29 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 ; Registers the elevated CPU temperature task (replaces the v3 task of the same name). No driver is installed here.
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action install -Dir ""{app}\helper"""; Flags: runhidden waituntilterminated; StatusMsg: "Enabling CPU temperature..."
-Filename: "{app}\turmo-gui.exe"; Description: "Start TURMO Display Control v4"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\turmo-gui.exe"; Description: "Start TURMO Display Control"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action remove -Dir ""{app}\helper"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTurmoHelperTask"
 
 [Code]
-// Upgrade over a running v4: the elevated helper holds its file open. Remove its task and stop it by exact path first
+const OldV4Key = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5D2F7A38-1C4E-4B9A-8E63-A7C0B4D91E24}_is1';
+
+// The first v0.4 builds were a separate install ("TURMO Display Control v4"): uninstall it silently (its uninstaller keeps the
+// settings when silent) so that only the one install remains.
+procedure RemoveOldV4;
+var
+  Cmd: String;
+  Code, Waited: Integer;
+begin
+  if not RegQueryStringValue(HKLM, OldV4Key, 'UninstallString', Cmd) then Exit;
+  Cmd := RemoveQuotes(Cmd);
+  if not FileExists(Cmd) then Exit;
+  Exec(Cmd, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  while RegKeyExists(HKLM, OldV4Key) and (Waited < 60) do begin Sleep(500); Waited := Waited + 1; end;
+end;
+
+// Upgrade over a running copy: the elevated helper holds its file open. Remove its task and stop it by exact path first
 // (also frees port 18234 from a v3 helper); [Run] registers the task again. GUI and Monitor are closed by Restart Manager.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -74,6 +97,7 @@ var
   Script: String;
 begin
   Result := '';
+  RemoveOldV4;
   Script := ExpandConstant('{app}\installer\helper_task.ps1');
   if FileExists(Script) then
     Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -Action remove -Dir "' +
@@ -81,7 +105,7 @@ begin
 end;
 
 // Uninstall: stop the GUI and Monitor of this install by exact path, then ask whether to delete settings (default: keep;
-// %APPDATA%\TURMO is shared with v3).
+// %APPDATA%\TURMO is kept by default).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
@@ -90,6 +114,6 @@ begin
     Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\installer\helper_task.ps1') +
       '" -Action stop-app -Dir "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
-    if MsgBox('Also delete your settings and custom themes (%APPDATA%\TURMO)? v3 uses the same folder.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if MsgBox('Also delete your settings and custom themes (%APPDATA%\TURMO)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(ExpandConstant('{userappdata}\TURMO'), True, True, True);
 end;

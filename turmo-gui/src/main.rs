@@ -1,4 +1,4 @@
-//! TURMO v4 GUI (egui). Slice 1: shell, sidebar, Dashboard, Start/Stop/Restart of the Rust Monitor, live LCD preview.
+//! TURMO GUI (egui). Slice 1: shell, sidebar, Dashboard, Start/Stop/Restart of the Rust Monitor, live LCD preview.
 //! Look and labels follow the Python GUI (gui_design.PALETTE); the preview is drawn by the Monitor's own renderer.
 #![windows_subsystem = "windows"]
 
@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.3";
-pub const VERSION_TAG: &str = "v0.4.1.3";
+pub const VERSION: &str = "0.4.1.5";
+pub const VERSION_TAG: &str = "v0.4.1.5";
 
 mod appearance;
 mod diagnostics_page;
@@ -776,6 +776,7 @@ impl eframe::App for App {
         if [3, 10, 30, 60].contains(&ui.ctx().cumulative_pass_nr()) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::SetTheme(if LIGHT.load(Relaxed) { egui::SystemTheme::Light } else { egui::SystemTheme::Dark }));
         }
+        guilog::at("frame start");
         splash::step("frame");
         if SPLASH_HELD.load(Relaxed) && splash::done() { // the logo is gone: show the window (or never hide it, if it was not hidden yet)
             SPLASH_HELD.store(false, Relaxed);
@@ -793,6 +794,7 @@ impl eframe::App for App {
         if (self.page, size) != self.logged { self.logged = (self.page, size); guilog::line(&format!("page {} window {:?}", self.page, size)); }
         let ctx = ui.ctx().clone();
         if self.polled.elapsed() > Duration::from_millis(800) {
+            guilog::at("poll monitor");
             self.running = lock::holder_pid();
             self.link = if self.running.is_some() { link_status() } else { None };
             self.write_ms = if self.running.is_some() { link_write_ms() } else { None };
@@ -800,9 +802,13 @@ impl eframe::App for App {
             self.polled = Instant::now();
         }
         ctx.request_repaint_after(Duration::from_millis(800));
+        guilog::at("quick panel");
         self.quick_panel(&ctx);
+        guilog::at("update dialogs");
         self.update_dialogs(&ctx);
+        guilog::at("apply mode");
         self.apply_mode(&ctx);
+        guilog::at("shared lock");
         {
             let mut g = self.shared.lock().unwrap();
             (g.preview_on, g.fps) = (self.preview_on, self.fps);
@@ -823,6 +829,7 @@ impl eframe::App for App {
             }
         }
 
+        guilog::at("page");
         if self.look.minimal { self.minimal_ui(ui, &ctx); return; }
         // no separator line: with it the sidebar edge and the panel border read as one double line, and the left gap looked like 0
         egui::Panel::left("sidebar").exact_size(SIDEBAR_W).resizable(false).show_separator_line(false)
@@ -1304,7 +1311,8 @@ fn main() -> eframe::Result {
         .with_resizable(!minimal).with_maximize_button(!minimal);
     if let Some(icon) = tray::window_icon() { viewport = viewport.with_icon(icon); }
     let opts = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("TURMO", opts, Box::new(move |cc| { splash::step("window"); let mut app = App::new(cc); splash::step("app"); app.page = page; app.look.tab = page.min(3); app.settings_ui.section = section; Ok(Box::new(app)) }))
+    guilog::at("creating the window");
+    eframe::run_native("TURMO", opts, Box::new(move |cc| { guilog::at("building the app"); splash::step("window"); let mut app = App::new(cc); splash::step("app"); app.page = page; app.look.tab = page.min(3); app.settings_ui.section = section; Ok(Box::new(app)) }))
 }
 
 #[cfg(test)]

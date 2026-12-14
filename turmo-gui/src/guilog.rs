@@ -83,6 +83,10 @@ pub fn line(msg: &str) {
 /// Called once per frame: proves the UI thread is alive.
 pub fn beat() { BEAT.store(now_s(), Relaxed); }
 
+/// Last start-up or frame step the UI thread reached: the watchdog prints it, so a freeze says where it stopped.
+static AT: Mutex<&'static str> = Mutex::new("before the window");
+pub fn at(step: &'static str) { *AT.lock().unwrap_or_else(|e| e.into_inner()) = step; }
+
 pub fn init() {
     set_enabled(crate::settings_page::raw().get("logging_enabled").and_then(serde_json::Value::as_bool).unwrap_or(true));
     // old logs go at start and once a day while the GUI runs (no extra process, no scheduled task)
@@ -104,7 +108,7 @@ pub fn init() {
             std::thread::sleep(Duration::from_secs(2));
             let quiet = now_s().saturating_sub(BEAT.load(Relaxed));
             // the UI repaints at least every 0.8 s while the window is shown
-            if quiet >= 6 && !reported { line(&format!("UI thread silent for {quiet}s (window frozen?)")); reported = true; }
+            if quiet >= 6 && !reported { line(&format!("UI thread silent for {quiet}s (window frozen?), last step: {}", *AT.lock().unwrap_or_else(|e| e.into_inner()))); reported = true; }
             if quiet < 6 && reported { line("UI thread alive again"); reported = false; }
         }
     });
@@ -135,7 +139,7 @@ mod tests {
 pub struct Frame(std::time::Instant, usize);
 impl Frame { pub fn new(page: usize) -> Self { Frame(std::time::Instant::now(), page) } }
 impl Drop for Frame {
-    fn drop(&mut self) { let ms = self.0.elapsed().as_millis(); if ms > 80 { line(&format!("slow frame: {ms} ms (page {})", self.1)); } }
+    fn drop(&mut self) { at("between frames"); let ms = self.0.elapsed().as_millis(); if ms > 80 { line(&format!("slow frame: {ms} ms (page {})", self.1)); } }
 }
 
 #[link(name = "user32")]
