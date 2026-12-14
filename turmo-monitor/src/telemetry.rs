@@ -25,6 +25,9 @@ unsafe extern "system" {
     fn GetDiskFreeSpaceExW(root: *const u16, avail: *mut u64, total: *mut u64, free: *mut u64) -> i32;
     fn GetSystemPowerStatus(status: *mut [u8; 12]) -> i32;
     fn GetTickCount64() -> u64;
+    fn CreateFileW(name: *const u16, access: u32, share: u32, security: *const c_void, disposition: u32, flags: u32, template: *const c_void) -> isize;
+    fn DeviceIoControl(h: isize, code: u32, input: *const c_void, inlen: u32, out: *mut c_void, outlen: u32, ret: *mut u32, overlapped: *const c_void) -> i32;
+    fn CloseHandle(h: isize) -> i32;
 }
 #[link(name = "ntdll")]
 unsafe extern "system" { fn NtQuerySystemInformation(class: u32, buf: *mut c_void, len: u32, ret: *mut u32) -> i32; }
@@ -75,6 +78,7 @@ impl Nvml {
 pub struct Telemetry {
     cpu: Option<(u64, u64)>, // (busy, total) ticks at the last sample
     net: Option<(u64, u64, Instant)>, // (down, up) bytes, when
+    disk_io: Option<(u64, u64, usize, Instant)>, // (read, written) bytes of all fixed drives, how many drives, when
     nvml: Option<Nvml>,
     helper_retry: Instant,
     temp: Option<(f64, Instant)>,
@@ -91,6 +95,19 @@ fn put(out: &mut Readings, key: &str, value: f64, unit: &str, label: &str) {
 
 fn put_text(out: &mut Readings, key: &str, text: &str, label: &str) {
     out.insert(key.to_string(), Reading { value: None, unit: String::new(), label: label.to_string(), text: Some(text.to_string()) });
+}
+
+/// The storage bus of a drive (STORAGE_BUS_TYPE: 7 = USB, 17 = NVMe, 11 = SATA); `None` when Windows does not say.
+fn bus_type(name: &str) -> Option<u32> {
+    let path: Vec<u16> = format!("\\\\.\\{name}\0").encode_utf16().collect();
+    let h = unsafe { CreateFileW(path.as_ptr(), 0, 3, std::ptr::null(), 3, 0, std::ptr::null()) };
+    if h == -1 { return None; }
+    let query = [0u32; 3]; // STORAGE_PROPERTY_QUERY: StorageDeviceProperty, PropertyStandardQuery
+    let mut out = [0u32; 64]; // STORAGE_DEVICE_DESCRIPTOR: BusType at 28
+    let mut got = 0u32;
+    let ok = unsafe { DeviceIoControl(h, 0x002D_1400, query.as_ptr() as *const c_void, 12, out.as_mut_ptr() as *mut c_void, 256, &mut got, std::ptr::null()) } != 0;
+    unsafe { CloseHandle(h) };
+    (ok && got >= 32).then_some(out[7])
 }
 
 /// `battery.*` only where there is a battery (a desktop shows "No battery").
@@ -174,7 +191,7 @@ fn tidy(raw: &str, cpu: bool) -> String {
 
 impl Telemetry {
     pub fn new() -> Telemetry {
-        Telemetry { cpu: None, net: None, nvml: Nvml::open(), helper_retry: Instant::now(), temp: None, cores: Vec::new(),
+        Telemetry { cpu: None, net: None, disk_io: None, nvml: Nvml::open(), helper_retry: Instant::now(), temp: None, cores: Vec::new(),
             physical: physical_cores(), drives: Vec::new(), drives_at: None, cpu_name: tidy_cpu(&windows_cpu_name()) }
     }
 
@@ -185,6 +202,7 @@ impl Telemetry {
         self.cores(&mut out);
         self.memory(&mut out);
         self.drives(&mut out);
+        self.disk_io(&mut out);
         battery(&mut out);
         put(&mut out, "sys.uptime", (unsafe { GetTickCount64() } / 1000) as f64, "s", "Uptime");
         self.names(&mut out);
@@ -241,7 +259,7 @@ impl Telemetry {
                 let name = format!("{}:", (b'A' + b as u8) as char);
                 let root: Vec<u16> = format!("{name}\\\0").encode_utf16().collect();
                 (unsafe { GetDriveTypeW(root.as_ptr()) } == 3).then_some((root, name)) // DRIVE_FIXED
-            }).collect();
+            }).filter(|(_, name)| bus_type(name) != Some(7)).collect(); // an external USB disk also reports "fixed": only the PC's own drives count
             found.sort_by_key(|(_, n)| *n != system);
             self.drives = found;
         }
@@ -257,6 +275,30 @@ impl Telemetry {
             put(out, &k("used"), used as f64 / gib, "GiB", name);
             put(out, &k("free"), free as f64 / gib, "GiB", name);
             put(out, &k("total"), total as f64 / gib, "GiB", name);
+        }
+    }
+
+    /// `disk.read` / `disk.write` in bytes per second, all fixed drives together (IOCTL_DISK_PERFORMANCE on each volume).
+    fn disk_io(&mut self, out: &mut Readings) {
+        let (mut read, mut written, mut n) = (0u64, 0u64, 0usize);
+        for (_, name) in &self.drives {
+            let path: Vec<u16> = format!("\\\\.\\{name}\0").encode_utf16().collect();
+            let h = unsafe { CreateFileW(path.as_ptr(), 0, 3, std::ptr::null(), 3, 0, std::ptr::null()) }; // no access rights: query only
+            if h == -1 { continue; }
+            let mut perf = [0u64; 11]; // DISK_PERFORMANCE, 88 bytes: BytesRead at 0, BytesWritten at 8
+            let mut got = 0u32;
+            if unsafe { DeviceIoControl(h, 0x0007_0020, std::ptr::null(), 0, perf.as_mut_ptr() as *mut c_void, 88, &mut got, std::ptr::null()) } != 0 {
+                read += perf[0]; written += perf[1]; n += 1;
+            }
+            unsafe { CloseHandle(h) };
+        }
+        if n == 0 { self.disk_io = None; return; }
+        let now = Instant::now();
+        // a different number of drives would make the sums jump: start again
+        if let Some((r0, w0, _, t0)) = self.disk_io.replace((read, written, n, now)).filter(|p| p.2 == n) {
+            let dt = now.duration_since(t0).as_secs_f64().max(0.001);
+            put(out, "disk.read", read.saturating_sub(r0) as f64 / dt, "B/s", "Disk read");
+            put(out, "disk.write", written.saturating_sub(w0) as f64 / dt, "B/s", "Disk write");
         }
     }
 
@@ -373,12 +415,32 @@ mod tests {
         for k in ["cpu.core.1.load", "cpu.pcore.1.load", "disk.1.name", "disk.1.load", "disk.load", "disk.1.free", "sys.uptime", "cpu.name"] { assert!(r.contains_key(k), "{k} missing"); }
         assert_eq!(r["disk.1.name"].text.as_deref(), Some("C:"));
     }
+    #[test] fn external_usb_disks_are_left_out() {
+        let mut t = Telemetry::new();
+        t.sample();
+        assert!(!t.drives.is_empty());
+        for (_, name) in &t.drives { assert_ne!(bus_type(name), Some(7), "{name} is on USB"); }
+        assert_eq!(bus_type("C:").map(|b| b != 7), Some(true), "the system drive's bus is readable");
+    }
+    #[test] fn disk_speed_sees_a_write() {
+        let mut t = Telemetry::new();
+        t.sample();
+        let file = std::env::temp_dir().join("turmo-disk-io-test.bin");
+        let f = std::fs::File::create(&file).unwrap();
+        std::io::Write::write_all(&mut &f, &vec![7u8; 32 << 20]).unwrap();
+        f.sync_all().unwrap();
+        let r = t.sample();
+        drop(f);
+        let _ = std::fs::remove_file(&file);
+        let w = r["disk.write"].value.unwrap();
+        assert!(w > 1_000_000.0, "disk.write {w} B/s after writing 32 MiB");
+    }
     #[test] fn sample_has_the_basics() {
         let mut t = Telemetry::new();
         t.sample();
         std::thread::sleep(Duration::from_millis(300));
         let r = t.sample();
-        for k in ["cpu.load", "mem.load", "mem.used", "net.down", "net.up", "cpu.freq"] { assert!(r.contains_key(k), "{k} missing"); }
+        for k in ["cpu.load", "mem.load", "mem.used", "net.down", "net.up", "cpu.freq", "disk.read", "disk.write"] { assert!(r.contains_key(k), "{k} missing"); }
         let m = r["mem.load"].value.unwrap();
         assert!((1.0..100.0).contains(&m), "{m}");
     }

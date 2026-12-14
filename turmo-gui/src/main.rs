@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.6";
-pub const VERSION_TAG: &str = "v0.4.1.6";
+pub const VERSION: &str = "0.4.1.7";
+pub const VERSION_TAG: &str = "v0.4.1.7";
 
 mod appearance;
 mod diagnostics_page;
@@ -560,7 +560,8 @@ fn gauge_of(r: &Readings, key: &str) -> Option<f32> {
     let of = |used: &str, total: &str| val(r, used).zip(val(r, total)).filter(|t| t.1 > 0.0).map_or(0.0, |(u, t)| (u / t).clamp(0.0, 1.0) as f32);
     match key {
         // loads are 0-100 %, temperatures are read on a 0-100 °C scale
-        "mem.load" | "disk.1.load" | "cpu.load" | "gpu.load" | "cpu.temp" | "gpu.temp" => Some(val(r, key).map_or(0.0, |v| (v / 100.0).clamp(0.0, 1.0) as f32)),
+        "mem.load" | "cpu.load" | "gpu.load" | "cpu.temp" | "gpu.temp" => Some(val(r, key).map_or(0.0, |v| (v / 100.0).clamp(0.0, 1.0) as f32)),
+        k if k.starts_with("disk.") && k.ends_with(".load") => Some(val(r, key).map_or(0.0, |v| (v / 100.0).clamp(0.0, 1.0) as f32)), // every drive
         "mem.used" => Some(of("mem.used", "mem.total")),
         "gpu.vram_used" => Some(of("gpu.vram_used", "gpu.vram_total")),
         _ => None,

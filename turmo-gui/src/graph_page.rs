@@ -63,11 +63,29 @@ fn name_of(key: &str) -> &str { SENSORS.iter().find(|s| s.0 == key).map_or(key, 
 
 /// The sensor's name for this page; the disk says which drive it reads ("Disk C: %"). Other pages and themes keep "Disk %".
 fn sensor_label(key: &str, r: &Readings) -> String {
-    let t = tr(name_of(key));
-    match (key, r.get("disk.1.name").and_then(|x| x.text.as_deref())) {
-        ("disk.1.load", Some(n)) => t.replacen('%', &format!("{n} %"), 1),
-        _ => t.to_string(),
+    let Some(n) = disk_index(key) else { return tr(name_of(key)).to_string() };
+    let t = tr(name_of("disk.1.load"));
+    match r.get(&format!("disk.{n}.name")).and_then(|x| x.text.as_deref()) {
+        Some(d) => t.replacen('%', &format!("{d} %"), 1),
+        None => t.to_string(),
     }
+}
+
+/// `disk.<N>.load` gives N.
+fn disk_index(key: &str) -> Option<&str> {
+    key.strip_prefix("disk.")?.strip_suffix(".load").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// SENSORS with every further drive the Monitor reports ("Disk D: %", "Disk E: %") right after the first one.
+fn sensor_keys(r: &Readings) -> Vec<String> {
+    let mut disks: Vec<u32> = r.keys().filter_map(|k| disk_index(k)?.parse().ok()).filter(|&n| n > 1).collect();
+    disks.sort();
+    let mut keys = Vec::new();
+    for s in SENSORS {
+        keys.push(s.0.to_string());
+        if s.0 == "disk.1.load" { keys.extend(disks.iter().map(|n| format!("disk.{n}.load"))); }
+    }
+    keys
 }
 
 impl GraphUi {
@@ -145,9 +163,10 @@ impl App {
                     card_to(ui, bottom, |ui| {
                         caption(ui, "ACTIVE SENSORS");
                         ui.add_space(6.0);
+                        let mut keys = sensor_keys(&readings);
                         let extra: Vec<String> = self.graph.graphs.iter().filter_map(|g| g.1["sensor"].as_str().map(String::from))
-                            .filter(|s| !SENSORS.iter().any(|k| k.0 == s)).collect();
-                        let keys: Vec<String> = SENSORS.iter().map(|s| s.0.to_string()).chain(extra).collect();
+                            .filter(|s| !keys.contains(s)).collect();
+                        keys.extend(extra);
                         for (i, key) in keys.iter().enumerate() {
                             if i > 0 { ui.add_space(2.0); }
                             let v = val(&readings, key);
@@ -200,7 +219,7 @@ impl App {
             ui.horizontal(|ui| {
                 let label = |k: &str| if k == "net.down" { tr("Network").to_string() } else { sensor_label(k, readings) };
                 egui::ComboBox::from_id_salt("chart-sensor").width(170.0).selected_text(label(&key)).show_ui(ui, |ui| {
-                    for (k, _) in SENSORS.iter().filter(|s| s.0 != "net.up") { if ui.selectable_label(*k == key, label(k)).clicked() { self.graph.chart = (*k).into(); } }
+                    for k in sensor_keys(readings).iter().filter(|k| *k != "net.up") { if ui.selectable_label(*k == key, label(k)).clicked() { self.graph.chart = k.clone(); } }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let shown = |k: &str| val(readings, k).map_or("—".into(), |v| sensor_text(k, v));
@@ -321,5 +340,23 @@ mod tests {
         let _g = crate::theme_editor::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut ui = GraphUi { loaded: "definitely-not-a-theme".into(), ..Default::default() };
         assert!(ui.save().unwrap_err().contains("Built-in"));
+    }
+
+    #[test]
+    fn every_internal_drive_is_listed_with_its_own_letter() {
+        use turmo_monitor::render::Reading;
+        let mut r = Readings::new();
+        for (n, d) in [(1, "C:"), (2, "D:"), (3, "E:")] {
+            r.insert(format!("disk.{n}.load"), Reading { value: Some(5.0), unit: "%".into(), label: String::new(), text: None });
+            r.insert(format!("disk.{n}.name"), Reading { value: None, unit: String::new(), label: String::new(), text: Some(d.into()) });
+        }
+        let keys = sensor_keys(&r);
+        let i = keys.iter().position(|k| k == "disk.1.load").unwrap();
+        assert_eq!(&keys[i..i + 3], ["disk.1.load", "disk.2.load", "disk.3.load"]);
+        assert!(sensor_label("disk.3.load", &r).contains("E:") && sensor_label("disk.2.load", &r).contains("D:"));
+        assert_eq!(disk_index("disk.12.load"), Some("12"));
+        assert_eq!(disk_index("disk.read"), None);
+        r.get_mut("disk.3.load").unwrap().value = Some(50.0);
+        assert_eq!(crate::gauge_of(&r, "disk.3.load"), Some(0.5)); // same bar as Disk C:
     }
 }

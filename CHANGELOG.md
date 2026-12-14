@@ -3,6 +3,13 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.7 (2026-12-14)
+---------------------
+- New: the Monitor measures disk speed (`disk.read`, `disk.write`, bytes per second, all fixed drives together). The "core-matrix"
+  theme shows it; it showed "--" before.
+- Sensors & Graphs lists every internal drive ("Disk C: %", "Disk D: %", ...), the letter comes from Windows. External USB disks
+  are not counted (also not in the disk speed).
+
 v0.4.1.6 (2026-12-14)
 ---------------------
 - Fixed: the "task-bars" theme showed "Dsk [ ] --" on the display. It reads the sensor `disk.load` (v3 name), which the Rust Monitor
