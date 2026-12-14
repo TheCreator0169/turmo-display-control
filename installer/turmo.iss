@@ -1,10 +1,10 @@
-; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.12 turmo.iss
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.13 turmo.iss
 ; One product, one name: "TURMO Display Control", one folder, the AppId of v3 (an install over v3 is an upgrade, one Windows entry).
 ; The first v0.4 builds used their own entry and folder "... v4": PrepareToInstall removes that install (settings stay).
 ; Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.4.1.12"
+  #define AppVersion "v0.4.1.13"
 #endif
 
 [Setup]
@@ -95,6 +95,27 @@ begin
   while RegKeyExists(HKLM, OldV4Key) and (Waited < 60) do begin Sleep(500); Waited := Waited + 1; end;
 end;
 
+// The helper runs elevated at every logon: its folder must be one only an administrator can write to. In a folder like
+// C:\Users\x\TURMO any program of the user could replace turmo-helper.exe and get administrator rights with no prompt.
+function UnderProgramFiles(Dir: String): Boolean;
+var
+  D: String;
+begin
+  D := AddBackslash(LowerCase(ExpandFileName(Dir)));
+  Result := (Pos(AddBackslash(LowerCase(ExpandConstant('{pf}'))), D) = 1) or (Pos(AddBackslash(LowerCase(ExpandConstant('{pf32}'))), D) = 1);
+end;
+
+const NeedProgramFiles = 'TURMO must be installed in a folder under Program Files: its CPU temperature helper runs with administrator rights, so the folder must not be writable by normal programs.';
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not UnderProgramFiles(WizardDirValue) then begin
+    MsgBox(NeedProgramFiles, mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
 // Upgrade over a running copy: the elevated helper holds its file open. Remove its task and stop it by exact path first
 // (also frees port 18234 from a v3 helper); [Run] registers the task again. GUI and Monitor are closed by Restart Manager.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -102,6 +123,8 @@ var
   Code: Integer;
   Script: String;
 begin
+  // also for /SILENT and /DIR=: NextButtonClick does not run there
+  if not UnderProgramFiles(ExpandConstant('{app}')) then begin Result := NeedProgramFiles; Exit; end;
   Result := '';
   RemoveOldV4;
   Script := ExpandConstant('{app}\installer\helper_task.ps1');

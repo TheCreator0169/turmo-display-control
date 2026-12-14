@@ -205,7 +205,7 @@ fn serve(port: u16) -> i32 {
     log(&format!("serving on {}:{port} pid={}", SocketAddrV4::new(HOST.into(), port).ip(), std::process::id()));
     for conn in lst.incoming() {
         let Ok(mut c) = conn else { continue };
-        let _ = c.set_read_timeout(Some(Duration::from_secs(1))); // a silent client must not stall the loop
+        let _ = c.set_read_timeout(Some(Duration::from_millis(200))); // a silent client must not stall the loop: a real one sends GET at once
         let mut buf = [0u8; 64];
         if let Ok(n) = c.read(&mut buf) && buf[..n].trim_ascii() == b"GET" {
             let k = cache.lock().unwrap().clone();

@@ -29,7 +29,11 @@ try {
   } elseif ($Action -eq 'install') {
     $exe = Join-Path $Dir 'turmo-helper.exe'
     if (-not (Test-Path -LiteralPath $exe)) { throw "helper not found: $exe" }
-    $user = "$env:USERDOMAIN\$env:USERNAME"
+    # The XML is built from text: a name with & or < (a user name, a folder) must not break it.
+    $esc = { param($t) [System.Security.SecurityElement]::Escape($t) }
+    $user = & $esc "$env:USERDOMAIN\$env:USERNAME"
+    $exeX = & $esc $exe
+    $dirX = & $esc $Dir
     $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -46,7 +50,7 @@ try {
     <Enabled>true</Enabled>
     <Hidden>true</Hidden>
   </Settings>
-  <Actions Context="Author"><Exec><Command>$exe</Command><WorkingDirectory>$Dir</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>$exeX</Command><WorkingDirectory>$dirX</WorkingDirectory></Exec></Actions>
 </Task>
 "@
     # PrepareToInstall cannot do this on a first install (the script is not on disk yet): free the port before the new helper starts.

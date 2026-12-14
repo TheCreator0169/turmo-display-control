@@ -167,6 +167,19 @@ pub fn store_picture(theme_dir: &Path, p: &Picture) -> Result<String, String> {
     Ok(format!("images/{name}"))
 }
 
+/// Deletes the `pic-*.png` files of `theme_dir/images` that no widget of `doc` uses any more (a picture that was replaced or
+/// whose widget was deleted). Only files this editor made (`pic-` + hash); a picture that came with the theme is never touched.
+pub fn prune_pictures(theme_dir: &Path, doc: &Value) {
+    // every image src as written (even an odd name from a hand-edited theme), compared without case: Windows files are
+    let used: Vec<String> = doc["widgets"].as_array().into_iter().flatten().filter(|w| w["type"] == "image").filter_map(|w| w["src"].as_str())
+        .map(|s| s.strip_prefix("images/").unwrap_or(s).to_lowercase()).collect();
+    let Ok(rd) = std::fs::read_dir(theme_dir.join("images")) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name.starts_with("pic-") && name.ends_with(".png") && !used.contains(&name.to_lowercase()) { let _ = std::fs::remove_file(e.path()); }
+    }
+}
+
 /// A picture file chosen by the user: only PNG for now (the Monitor draws PNG).
 pub fn read_picture_file(path: &Path) -> Result<Picture, String> {
     let meta = std::fs::metadata(path).map_err(|e| friendly_io(&e))?;
@@ -330,6 +343,11 @@ pub fn read_theme_json(path: &Path) -> Result<Value, String> {
     Ok(doc)
 }
 
+/// A path in the temp folder that does not exist yet (for staging; the caller creates and removes it).
+pub fn temp_dir_path(tag: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("{tag}-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())))
+}
+
 #[cfg(test)]
 pub fn temp_name(tag: &str) -> std::path::PathBuf { std::env::temp_dir().join(format!("turmo-test-{}-{}-{tag}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()))) }
 
@@ -340,6 +358,22 @@ mod tests {
 
     fn tmp(tag: &str) -> std::path::PathBuf { let d = temp_name(tag); std::fs::create_dir_all(&d).unwrap(); d }
     fn pic(w: u32, h: u32, v: u8) -> Picture { Picture { w, h, rgba: (0..w * h).flat_map(|i| [v, (i % 251) as u8, 7, 255]).collect() } }
+
+    #[test]
+    fn prune_removes_only_our_unused_pictures() {
+        let d = tmp("prune");
+        let keep = store_picture(&d, &pic(3, 3, 1)).unwrap();
+        let drop_ = store_picture(&d, &pic(3, 3, 2)).unwrap();
+        std::fs::write(d.join("images").join("shipped.png"), b"x").unwrap(); // not ours: no pic- prefix
+        prune_pictures(&d, &json!({"widgets": [{"type": "image", "src": keep}, {"type": "text", "src": drop_}]}));
+        assert!(d.join(&keep).is_file() && !d.join(&drop_).exists() && d.join("images").join("shipped.png").is_file());
+        // a hand-edited name with a capital letter still names the same Windows file: kept
+        std::fs::write(d.join("images").join("pic-ab12.png"), b"x").unwrap();
+        prune_pictures(&d, &json!({"widgets": [{"type": "image", "src": "images/PIC-ab12.png"}, {"type": "image", "src": keep}]}));
+        assert!(d.join("images").join("pic-ab12.png").is_file());
+        prune_pictures(&d.join("nowhere"), &json!({})); // no folder, no widgets: nothing happens
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     #[test]
     fn error_texts_are_put_in_plain_words() {

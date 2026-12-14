@@ -344,4 +344,10 @@ mod tests {
         assert_eq!(shrink(&px, 64, 32).len(), 32 * 32 * 4);
         assert!(shrink(&px, 64, 32).iter().all(|&v| v == 200));
     }
+
+    #[test]
+    fn notify_struct_has_the_size_windows_expects() {
+        // NOTIFYICONDATAW (Vista and later) is 976 bytes on x64: a wrong size makes Shell_NotifyIcon refuse the balloon without any error
+        assert_eq!(size_of::<NotifyIcon>(), 976);
+    }
 }

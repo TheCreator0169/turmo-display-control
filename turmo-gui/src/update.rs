@@ -85,7 +85,24 @@ fn curl(args: &[&str], secs: u32) -> Result<Vec<u8>, String> {
     if out.status.success() { return Ok(out.stdout); }
     let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
     crate::guilog::line(&format!("update: curl {:?}: {why}", out.status.code()));
-    Err(match out.status.code() { Some(6 | 7) => "No internet connection.".into(), Some(28) => "The connection timed out.".into(), _ => why })
+    Err(curl_reason(out.status.code(), why))
+}
+
+/// The sentence for a failed curl: its exit code tells a missing connection from a server that answered with an error.
+fn curl_reason(code: Option<i32>, stderr: String) -> String {
+    match code {
+        Some(6 | 7) => "No internet connection.".into(),
+        Some(28) => "The connection timed out.".into(),
+        Some(22) => "GitHub did not give the file (the server answered with an error).".into(),
+        _ if stderr.trim().is_empty() => "The download failed.".into(),
+        _ => stderr,
+    }
+}
+
+/// Removes the installer folders of earlier updates (`turmo-update-*` in the temp folder): 12 MB each. One still in use is skipped.
+fn clean_old_downloads() {
+    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for e in rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("turmo-update-") && e.path().is_dir()) { let _ = std::fs::remove_dir_all(e.path()); }
 }
 
 fn sha256_of(path: &std::path::Path) -> Option<String> {
@@ -127,6 +144,7 @@ impl Ui {
         let (st, ctx) = (self.state.clone(), ctx.clone());
         std::thread::spawn(move || {
             let fail = |why: String| { *st.lock().unwrap() = State::Failed("Could not download the update", why); ctx.request_repaint(); };
+            clean_old_downloads();
             let Some(expected) = curl(&[&r.sums_url], 15).ok().and_then(|b| parse_sums(&String::from_utf8_lossy(&b), &r.setup)) else { return fail(NO_CHECKSUM.into()) };
             // a new empty folder: the installer must not find another program's DLL next to it
             let dir = std::env::temp_dir().join(format!("turmo-update-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())));
@@ -149,9 +167,15 @@ impl Ui {
                     Err(e) => return fail(e.to_string()),
                 }
             };
-            if !status.success() { let _ = std::fs::remove_file(&part); return fail("No internet connection.".into()); }
-            if sha256_of(&part).as_deref() != Some(expected.as_str()) { let _ = std::fs::remove_file(&part); return fail(MISMATCH.into()); }
-            if let Err(e) = std::fs::rename(&part, &file) { return fail(e.to_string()); }
+            if !status.success() {
+                let mut why = String::new();
+                if let Some(mut e) = child.stderr.take() { let _ = std::io::Read::read_to_string(&mut e, &mut why); }
+                crate::guilog::line(&format!("update: download curl {:?}: {}", status.code(), why.trim()));
+                let _ = std::fs::remove_dir_all(&dir);
+                return fail(curl_reason(status.code(), why.trim().to_string()));
+            }
+            if sha256_of(&part).as_deref() != Some(expected.as_str()) { let _ = std::fs::remove_dir_all(&dir); return fail(MISMATCH.into()); }
+            if let Err(e) = std::fs::rename(&part, &file) { let _ = std::fs::remove_dir_all(&dir); return fail(e.to_string()); }
             crate::guilog::line(&format!("update: {} downloaded and checked, starting it", r.tag));
             // `start` asks for administrator rights, as double-clicking does
             if let Err(e) = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(&file).creation_flags(NO_WINDOW).spawn() {
@@ -248,6 +272,14 @@ mod tests {
         assert!(!pick_release(&json!([foreign])).unwrap().has_installer(), "only this project's address");
         assert!(!pick_release(&json!([rel("v4.2.0", false, &["evil.exe", SUMS_NAME])])).unwrap().has_installer());
         assert!(pick_release(&json!([])).is_err() && pick_release(&json!({"message": "rate limit"})).is_err());
+    }
+
+    #[test] fn curl_failures_get_their_own_sentence() {
+        assert_eq!(curl_reason(Some(7), String::new()), "No internet connection.");
+        assert_eq!(curl_reason(Some(28), String::new()), "The connection timed out.");
+        assert!(curl_reason(Some(22), "curl: (22) The requested URL returned error: 404".into()).contains("server answered with an error"), "404 is not a lost connection");
+        assert_eq!(curl_reason(Some(35), "ssl".into()), "ssl");
+        assert_eq!(curl_reason(None, "  ".into()), "The download failed.");
     }
 
     #[test] fn checksum_lines() {

@@ -13,6 +13,10 @@ pub struct Welcome {
     open: bool,
     helper: Option<bool>,
     display: bool,
+    /// Answer of the last registry scan (`reg query` runs on its own thread: it must not block a frame).
+    found: Arc<std::sync::atomic::AtomicBool>,
+    /// A scan is running: a slow `reg query` must not pile up one thread per poll.
+    scanning: Arc<std::sync::atomic::AtomicBool>,
     polled: Option<Instant>,
 }
 
@@ -32,9 +36,13 @@ impl App {
         if !self.welcome.open { return; }
         if self.welcome.polled.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
             self.welcome.helper = Some(settings_page::helper_up());
-            self.welcome.display = !scan_ports().is_empty() || self.link.as_ref().is_some_and(|(s, _)| s.eq_ignore_ascii_case("connected"));
+            if !self.welcome.scanning.swap(true, Relaxed) {
+                let (found, scanning) = (self.welcome.found.clone(), self.welcome.scanning.clone());
+                std::thread::spawn(move || { found.store(!scan_ports().is_empty(), Relaxed); scanning.store(false, Relaxed); });
+            }
             self.welcome.polled = Some(Instant::now());
         }
+        self.welcome.display = self.welcome.found.load(Relaxed) || self.link.as_ref().is_some_and(|(s, _)| s.eq_ignore_ascii_case("connected"));
         let free = !*self.busy.lock().unwrap();
         let (mut done, mut enable, mut lang, mut minimal) = (false, false, None, None);
         egui::Modal::new(egui::Id::unique("welcome")).show(ctx, |ui| {

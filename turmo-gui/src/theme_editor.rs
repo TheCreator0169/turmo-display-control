@@ -251,7 +251,7 @@ impl Editor {
         let port = Variant::read(themes.folder(&format!("{base}-320x480"))).ok();
         self.builtin_src = !Themes::is_custom(&base);
         self.draft = draft || self.builtin_src;
-        self.name = if draft { format!("custom-{}", LocalTime::now().strftime("%Y%m%d")) } else if self.builtin_src { format!("{base}-copy") } else { base.clone() };
+        self.name = if draft { free_name(&format!("custom-{}", LocalTime::now().strftime("%Y%m%d")), |n| Themes::is_custom(n) || themes.is_builtin(n)) } else if self.builtin_src { format!("{base}-copy") } else { base.clone() };
         self.base = base;
         self.vars = [Some(land), port];
         self.orient = 0;
@@ -302,6 +302,7 @@ impl Editor {
             let tmp = dest.join("theme.json.tmp");
             let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())? + "\n";
             std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &file)).map_err(|e| format!("{}: {e}", file.display()))?;
+            transfer::prune_pictures(&dest, &doc);
             v.dir = dest;
             v.doc = doc;
             v.doc["widgets"] = Value::Array(Vec::new());
@@ -393,24 +394,38 @@ impl Editor {
     /// Takes the widgets and the palette of a .json or .zip into the current orientation; nothing is saved until "Save theme".
     fn import_theme(&mut self) {
         let Some(file) = filedlg::open(tr("Import JSON"), &[("Theme", "*.zip;*.json")]) else { return };
+        self.import_file(&file);
+    }
+
+    fn import_file(&mut self, file: &std::path::Path) {
         let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into());
         let zip = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-        let read = if zip { transfer::unpack(&file, self.pic_dir().as_deref()) } else {
-            transfer::read_theme_json(&file).map(|mut d| {
+        // A new theme has no folder for the pictures yet: they go to a staging folder and move over once the theme is saved.
+        let stage = (zip && self.pic_dir().is_none()).then(|| transfer::temp_dir_path("turmo-import"));
+        let read = if zip { transfer::unpack(file, stage.clone().or_else(|| self.pic_dir()).as_deref()) } else {
+            transfer::read_theme_json(file).map(|mut d| {
                 for w in d["widgets"].as_array_mut().into_iter().flatten().filter(|w| w["type"] == "image") { w["src"] = json!(""); } // a bare .json carries no pictures
                 (d, 0, 0)
             })
         };
-        let (doc, _, lost) = match read { Ok(r) => r, Err(e) => { self.note = trf("Could not import {name}: {reason}", &[("name", &name), ("reason", &e)]); return } };
+        let drop_stage = || if let Some(s) = &stage { let _ = std::fs::remove_dir_all(s); };
+        let (doc, kept, lost) = match read { Ok(r) => r, Err(e) => { drop_stage(); self.note = trf("Could not import {name}: {reason}", &[("name", &name), ("reason", &e)]); return } };
+        if self.draft {
+            let stem = file.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into());
+            self.name = slug(doc["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(&stem));
+        }
+        if let (Some(s), true) = (&stage, kept > 0) {
+            match self.save() {
+                Ok(_) => if let Some(dir) = self.pic_dir() { copy_assets(s, &dir); },
+                Err(e) => { drop_stage(); self.note = trf("Could not import {name}: {reason}", &[("name", &name), ("reason", &e)]); return }
+            }
+        }
+        drop_stage();
         let widgets: Vec<Value> = doc["widgets"].as_array().cloned().unwrap_or_default().into_iter().filter(|w| w["locked"] != true).collect();
         let Some(v) = self.vars[self.orient].as_mut() else { return };
         if doc["palette"].is_object() { v.doc["palette"] = doc["palette"].clone(); }
         let count = widgets.len();
         v.widgets = widgets;
-        if self.draft {
-            let stem = file.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into());
-            self.name = slug(doc["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(&stem));
-        }
         self.sel = None;
         self.dirty = true;
         self.note = trf("Imported {count} widgets from {name}. Click Save theme to keep them.", &[("count", &count.to_string()), ("name", &name)]);
@@ -475,6 +490,11 @@ impl Editor {
         };
         if done { self.bg_open = false; }
     }
+}
+
+/// `base`, or `base-2`, `base-3`... the first name `taken` does not know (a second new theme on the same day).
+fn free_name(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1..).map(|i| if i == 1 { base.to_string() } else { format!("{base}-{i}") }).find(|n| !taken(n)).unwrap_or_default()
 }
 
 fn copy_assets(from: &std::path::Path, to: &std::path::Path) {
@@ -890,6 +910,42 @@ mod tests {
         other.open("base-theme", false);
         other.name = "mon-copie".into();
         assert!(other.save().unwrap_err().contains("already exists"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_second_new_theme_of_the_day_gets_a_free_name() {
+        let taken = ["custom-20261214", "custom-20261214-2"];
+        assert_eq!(free_name("custom-20261214", |_| false), "custom-20261214");
+        assert_eq!(free_name("custom-20261214", |n| taken.contains(&n)), "custom-20261214-3");
+        assert_eq!(free_name("x", |_| false), "x");
+    }
+
+    #[test]
+    fn importing_a_theme_with_pictures_into_a_new_theme_saves_it_first() {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root = std::env::temp_dir().join(format!("turmo-ed-imp-{}", std::process::id()));
+        let builtin = root.join("themes");
+        std::fs::create_dir_all(builtin.join("base-theme")).unwrap();
+        std::fs::write(builtin.join("base-theme").join("theme.json"), json!({"name": "base-theme", "display": {"width": 480, "height": 320}, "widgets": []}).to_string()).unwrap();
+        unsafe { std::env::set_var("APPDATA", root.join("appdata")); std::env::set_var("TURMO_THEMES", &builtin); }
+        let (src, zip) = (root.join("src"), root.join("pack.zip"));
+        let rel = transfer::store_picture(&src, &transfer::Picture { w: 4, h: 3, rgba: vec![200; 48] }).unwrap();
+        let doc = json!({"name": "Pack One", "widgets": [{"id": "image_1", "type": "image", "src": rel, "x": 0, "y": 0, "w": 4, "h": 3}]});
+        transfer::pack(&zip, &doc, &src).unwrap();
+        let mut ed = Editor::default();
+        ed.open("base-theme", true); // a new theme: no folder yet, as after Gallery > Import theme
+        assert!(ed.pic_dir().is_none());
+        ed.import_file(&zip);
+        assert!(!ed.draft && ed.name == "pack-one", "{}", ed.note);
+        let dir = ed.pic_dir().expect("saved custom theme");
+        let w = &ed.vars[0].as_ref().unwrap().widgets[0];
+        assert!(dir.join(w["src"].as_str().unwrap()).is_file(), "the picture came along: {w}");
+        // a picture no widget uses any more goes at the next save; one that is used stays
+        let used = w["src"].as_str().unwrap().to_string();
+        let orphan = transfer::store_picture(&dir, &transfer::Picture { w: 2, h: 2, rgba: vec![9; 16] }).unwrap();
+        assert!(ed.save().is_ok());
+        assert!(dir.join(&used).is_file() && !dir.join(&orphan).exists());
         let _ = std::fs::remove_dir_all(root);
     }
 

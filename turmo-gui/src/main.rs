@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.12";
-pub const VERSION_TAG: &str = "v0.4.1.12";
+pub const VERSION: &str = "0.4.1.13";
+pub const VERSION_TAG: &str = "v0.4.1.13";
 
 mod appearance;
 mod diagnostics_page;
@@ -200,6 +200,8 @@ fn test_image() -> String {
 
 /// Changes one top-level key of settings.json (the Monitor sees it live) and keeps the others.
 fn save_setting(key: &str, value: Value) -> String {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(()); // read-change-write: two saves at once would lose one key
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = settings::path();
     let mut v: Value = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_else(|| json!({}));
     let Some(obj) = v.as_object_mut() else { return tr("settings.json is not an object: left untouched.").into() };

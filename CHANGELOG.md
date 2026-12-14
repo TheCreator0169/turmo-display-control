@@ -3,6 +3,16 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.13 (2026-12-14)
+---------------------
+- Security: the installer only accepts a folder under Program Files (the CPU temperature helper runs with administrator rights, so its folder must not be writable by normal programs).
+- Fix: Gallery, "Import theme" of a file with pictures into a new theme saves the theme first instead of failing.
+- Fix: Update, a download failure says why (no connection, timeout, or GitHub refused the file) and old downloads in the temp folder are removed.
+- Fix: Settings are saved one at a time, so two quick changes cannot overwrite each other.
+- Fix: Theme Editor, pictures no longer used by a theme are deleted at save; two new themes on the same day get different names.
+- Fix: the first-start window checks the COM ports in the background (no freeze every 3 seconds).
+- Fix: the CPU temperature helper no longer waits a second for a silent connection; the helper task file escapes special characters in the user name and folder.
+
 v0.4.1.12 (2026-12-14)
 ---------------------
 - Fix: Theme Editor, "Picture box" and "Your picture" on a new or copied theme no longer save the theme when the file window is cancelled.
