@@ -51,7 +51,7 @@ pub fn problems(entries: &[(Level, String)], limit: usize) -> Vec<(Level, String
     all[all.len().saturating_sub(limit)..].to_vec()
 }
 
-fn log_path() -> Option<PathBuf> { Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("TURMO").join("monitor_stderr.txt")) }
+fn log_path() -> Option<PathBuf> { Some(turmo_monitor::lock::local_dir().join("monitor_stderr.txt")) }
 
 /// (text from the tail of the file but never before `from`, file size). A file that shrank (the GUI truncates it
 /// at each Monitor start) restarts the clear point at 0.
@@ -144,14 +144,13 @@ impl App {
         let _ = std::fs::create_dir_all(&dir);
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let dest = dir.join(format!("turmo_monitor_{secs}.log"));
-        match std::fs::copy(src, &dest) { Ok(_) => trf("Logs exported to {path}", &[("path", &dest.display().to_string())]), Err(e) => trf("Could not export the logs: {e}", &[("e", &e.to_string())]) }
+        match std::fs::copy(src, &dest) { Ok(_) => trf("Logs exported to {path}", &[("path", &crate::about_page::pshown(&dest))]), Err(e) => trf("Could not export the logs: {e}", &[("e", &e.to_string())]) }
     }
 
     pub fn diagnostics_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         self.diag_poll();
         let (_, _, _, _, frame_id) = self.snapshot();
         let busy = *self.busy.lock().unwrap();
-        let note = self.note.lock().unwrap().clone();
         let running = self.running.is_some();
         header(ui, "Diagnostics & Log", "USB link health, background workers and the live log.");
         let bottom = ui.cursor().min.y + ui.available_height();
@@ -221,7 +220,6 @@ impl App {
                         button(&mut b[1], false, "Hardware reset", "No documented device command yet", false);
                     });
                     ui.label(egui::RichText::new(tr("Flush and reset: no documented device command yet.")).size(11.0).color(c_dim()));
-                    if !note.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&note).size(12.0).color(c_muted())); }
                 });
             });
         });

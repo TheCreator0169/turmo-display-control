@@ -16,12 +16,14 @@ pub struct Settings {
     pub port: String,
     pub color_correction: bool,
     pub gain: [i32; 3],
+    /// Which NVIDIA card feeds the GPU readings (0 = first).
+    pub gpu_index: u32,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
         Settings { theme: "cyberpunk-neon".into(), orientation: "landscape".into(), refresh_ms: 500.0, brightness: 100,
-                   fahrenheit: false, port: String::new(), color_correction: true, gain: [100; 3] }
+                   fahrenheit: false, port: String::new(), color_correction: true, gain: [100; 3], gpu_index: 0 }
     }
 }
 
@@ -71,6 +73,7 @@ pub fn parse(text: &str) -> (Settings, Option<String>) {
     if let Some(p) = m.get("port").and_then(Value::as_str) { s.port = p.into(); }
     if let Some(c) = m.get("color_correction") { s.color_correction = truthy(c); }
     s.gain = gain_of(m.get("color_gain"));
+    s.gpu_index = m.get("gpu_index").and_then(Value::as_u64).map_or(0, |i| i.min(64) as u32);
     (s, theme)
 }
 
@@ -276,6 +279,12 @@ pub fn orientation_to_draw(seen: &str, setting: &str, landscape: bool) -> (Strin
 mod tests {
     use super::*;
     fn rd(v: f64, u: &str) -> Reading { Reading { value: Some(v), unit: u.into(), label: String::new(), text: None } }
+
+    #[test] fn the_gpu_index_is_read_and_defaults_to_the_first_card() {
+        assert_eq!(parse("{\"gpu_index\":1}").0.gpu_index, 1);
+        for bad in ["{}", "{\"gpu_index\":-1}", "{\"gpu_index\":\"1\"}", "{\"gpu_index\":1.5}"] { assert_eq!(parse(bad).0.gpu_index, 0, "{bad}"); }
+        assert_eq!(parse("{\"gpu_index\":9999}").0.gpu_index, 64);
+    }
 
     #[test] fn parses_like_python() {
         let (s, t) = parse("\u{feff}{\"theme\":\"minimal\",\"orientation\":\"portrait\",\"refresh_ms\":1000,\"brightness\":\"40\",\"units\":{\"temp\":\"fahrenheit\"},\"color_correction\":\"off\",\"color_gain\":{\"r\":150,\"g\":\"90\",\"b\":true}}");

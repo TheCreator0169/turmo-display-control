@@ -1,4 +1,4 @@
-//! System tray, straight Win32 (no crate): icon, left click = show, right click = menu, tooltip follows the display link.
+//! System tray, straight Win32 (no crate): icon, left click = show, right click = menu, tooltip and Windows notifications follow the display link.
 //! Everything runs on its own thread and talks to the window through ShowWindow, so it works while the window is hidden.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed};
@@ -14,6 +14,8 @@ const NIM_ADD: u32 = 0;
 const NIM_MODIFY: u32 = 1;
 const NIM_DELETE: u32 = 2;
 const NIF_MESSAGE_ICON_TIP: u32 = 0x7;
+const NIF_INFO: u32 = 0x10;
+const NIIF_INFO: u32 = 1;
 const SW_HIDE: i32 = 0;
 const SW_RESTORE: i32 = 9;
 const ID_OPEN: usize = 1;
@@ -166,6 +168,51 @@ fn notify(hwnd: isize, op: u32) {
     if unsafe { Shell_NotifyIconW(op, &mut d) } != 0 && op == NIM_ADD { READY.store(true, Relaxed); }
 }
 
+/// Windows notification (a balloon on the tray icon) with `text`; the title is the app name.
+fn balloon(hwnd: isize, text: &str) {
+    let mut d: NotifyIcon = unsafe { std::mem::zeroed() };
+    d.size = size_of::<NotifyIcon>() as u32;
+    d.hwnd = hwnd;
+    d.id = 1;
+    d.flags = NIF_INFO;
+    d.info_flags = NIIF_INFO;
+    for (i, c) in text.encode_utf16().take(255).enumerate() { d.info[i] = c; }
+    for (i, c) in "TURMO Display".encode_utf16().enumerate() { d.info_title[i] = c; }
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &mut d) };
+}
+
+/// What the display link did, for the notifications: "lost" only after two polls (4 s) off the link, so a blink is silent;
+/// nothing is said before the link was seen up once, or while the Monitor is stopped.
+#[derive(Default)]
+struct LinkWatch { up: bool, bad: u8, lost: bool }
+
+#[derive(Debug, PartialEq)]
+enum LinkEvent { Lost, Back }
+
+impl LinkWatch {
+    const fn new() -> Self { LinkWatch { up: false, bad: 0, lost: false } }
+
+    /// `state` is the Monitor's link state, `None` when no Monitor runs.
+    fn step(&mut self, state: Option<&str>) -> Option<LinkEvent> {
+        match state {
+            Some("connected") => {
+                self.up = true;
+                self.bad = 0;
+                if std::mem::take(&mut self.lost) { return Some(LinkEvent::Back); }
+            }
+            Some(_) if self.up && !self.lost => {
+                self.bad = self.bad.saturating_add(1);
+                if self.bad >= 2 { self.lost = true; return Some(LinkEvent::Lost); }
+            }
+            Some(_) => {}
+            None => *self = LinkWatch::new(),
+        }
+        None
+    }
+}
+
+static WATCH: Mutex<LinkWatch> = Mutex::new(LinkWatch::new());
+
 fn menu(hwnd: isize) {
     unsafe {
         let m = CreatePopupMenu();
@@ -212,6 +259,14 @@ pub fn quit() { quit_with(TRAY_HWND.load(Relaxed)); }
 /// Re-reads the link state every 2 s and only touches the tray when the tooltip changes.
 fn refresh_tip(hwnd: isize) {
     let state = if turmo_monitor::lock::holder_pid().is_some() { crate::link_status().map(|l| l.0) } else { None };
+    // A Monitor that runs but has no current status (stale file) counts as a link that is down, not as "no Monitor".
+    let watched = if turmo_monitor::lock::holder_pid().is_some() { Some(state.as_deref().unwrap_or("retrying")) } else { None };
+    let event = WATCH.lock().ok().and_then(|mut w| w.step(watched));
+    match event {
+        Some(LinkEvent::Lost) => balloon(hwnd, crate::tr("Display disconnected")),
+        Some(LinkEvent::Back) => balloon(hwnd, crate::tr("Display connected again")),
+        None => {}
+    }
     let tip = tip_for(state.as_deref());
     if let Ok(mut t) = TIP.lock() && *t != tip { *t = tip; drop(t); notify(hwnd, NIM_MODIFY); }
 }
@@ -254,6 +309,25 @@ pub fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_link_is_told_once_after_two_polls_and_its_return_once() {
+        let mut w = LinkWatch::new();
+        assert_eq!(w.step(Some("not_found")), None); // never seen up: silent (display unplugged at start)
+        assert_eq!(w.step(Some("not_found")), None);
+        assert_eq!(w.step(Some("connected")), None);
+        assert_eq!(w.step(Some("retrying")), None); // one bad poll: a blink
+        assert_eq!(w.step(Some("connected")), None);
+        assert_eq!(w.step(Some("retrying")), None);
+        assert_eq!(w.step(Some("retrying")), Some(LinkEvent::Lost));
+        assert_eq!(w.step(Some("retrying")), None); // told once
+        assert_eq!(w.step(Some("connected")), Some(LinkEvent::Back));
+        assert_eq!(w.step(Some("connected")), None);
+        assert_eq!(w.step(Some("retrying")), None);
+        assert_eq!(w.step(None), None); // Monitor stopped by the user: reset, no message
+        assert_eq!(w.step(Some("not_found")), None);
+        assert_eq!(w.step(Some("not_found")), None);
+    }
 
     #[test]
     fn tooltip_follows_the_link() {

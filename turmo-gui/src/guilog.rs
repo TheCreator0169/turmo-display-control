@@ -1,4 +1,4 @@
-//! GUI log (`%LOCALAPPDATA%\TURMO\logs\gui.log`): events, panics and a frozen-window watchdog.
+//! GUI log (`%LOCALAPPDATA%\TURMO\logs\gui.log`, or `data\local\logs` in portable mode): events, panics and a frozen-window watchdog.
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, atomic::{AtomicU64, Ordering::Relaxed}};
@@ -9,8 +9,7 @@ static BEAT: AtomicU64 = AtomicU64::new(0);
 const MAX_BYTES: u64 = 512 * 1024;
 
 fn path() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("TURMO").join("logs").join("gui.log")
+    turmo_monitor::lock::local_dir().join("logs").join("gui.log")
 }
 
 fn now_s() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) }

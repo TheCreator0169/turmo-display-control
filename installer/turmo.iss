@@ -1,10 +1,10 @@
-; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.7 turmo.iss
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.11 turmo.iss
 ; One product, one name: "TURMO Display Control", one folder, the AppId of v3 (an install over v3 is an upgrade, one Windows entry).
 ; The first v0.4 builds used their own entry and folder "... v4": PrepareToInstall removes that install (settings stay).
 ; Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.4.1.7"
+  #define AppVersion "v0.4.1.11"
 #endif
 
 [Setup]
@@ -72,6 +72,12 @@ Filename: "{app}\turmo-gui.exe"; Description: "Start TURMO Display Control"; Fla
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\helper_task.ps1"" -Action remove -Dir ""{app}\helper"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveTurmoHelperTask"
 
+[UninstallDelete]
+; Everything the app made at run time goes too (the files Inno installed are already removed). The app folder only when its
+; name is the default one: a user who picked "Documents" (or "TURMO-photos") as the folder must not lose it.
+Type: filesandordirs; Name: "{app}"; Check: AppFolderIsOurs
+Type: filesandordirs; Name: "{localappdata}\TURMO"
+
 [Code]
 const OldV4Key = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5D2F7A38-1C4E-4B9A-8E63-A7C0B4D91E24}_is1';
 
@@ -104,16 +110,27 @@ begin
       ExpandConstant('{app}\helper') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+function AppFolderIsOurs: Boolean;
+begin
+  Result := CompareText(ExtractFileName(RemoveBackslash(ExpandConstant('{app}'))), 'TURMO Display Control') = 0;
+end;
+
 // Uninstall: stop the GUI and Monitor of this install by exact path, then ask whether to delete settings (default: keep;
-// %APPDATA%\TURMO is kept by default).
+// %APPDATA%\TURMO is kept by default; silent: deleted). Run-time leftovers are removed by [UninstallDelete].
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
+  RunValue: String;
 begin
   if CurUninstallStep = usUninstall then
     Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\installer\helper_task.ps1') +
       '" -Action stop-app -Dir "' + ExpandConstant('{app}') + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
-    if MsgBox('Also delete your settings and custom themes (%APPDATA%\TURMO)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  if CurUninstallStep = usPostUninstall then begin
+    // The Settings switch writes this value even when the installer task was not ticked, so the uninstaller removes it too.
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'TURMO', RunValue) and (Pos('turmo-gui.exe', LowerCase(RunValue)) > 0) then
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'TURMO');
+    // Settings and custom themes: asked (default No); a silent uninstall deletes them too, as asked for a full removal.
+    if UninstallSilent or (MsgBox('Also delete your settings and custom themes (%APPDATA%\TURMO)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then
       DelTree(ExpandConstant('{userappdata}\TURMO'), True, True, True);
+  end;
 end;

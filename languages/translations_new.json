@@ -710,5 +710,73 @@
  "Show the TURMO logo while the window opens.": [
   "Affiche le logo TURMO pendant l'ouverture de la fenêtre.",
   "Mostra o logotipo TURMO enquanto a janela abre."
+ ],
+ "Click to copy": [
+  "Cliquer pour copier",
+  "Clique para copiar"
+ ],
+ "Copied": [
+  "Copié",
+  "Copiado"
+ ],
+ "Rename or change the category": [
+  "Renommer ou changer la catégorie",
+  "Renomear ou mudar a categoria"
+ ],
+ "Rename theme": [
+  "Renommer le thème",
+  "Renomear tema"
+ ],
+ "Category": [
+  "Catégorie",
+  "Categoria"
+ ],
+ "Keep the theme as it is": [
+  "Garder le thème tel quel",
+  "Manter o tema como está"
+ ],
+ "Apply the new name and category": [
+  "Appliquer le nouveau nom et la catégorie",
+  "Aplicar o novo nome e a categoria"
+ ],
+ "The active theme cannot be renamed. Apply another theme first.": [
+  "Le thème actif ne peut pas être renommé. Appliquez d'abord un autre thème.",
+  "O tema ativo não pode ser renomeado. Aplique outro tema primeiro."
+ ],
+ "Saved as “{slug}”.": [
+  "Enregistré sous « {slug} ».",
+  "Guardado como “{slug}”."
+ ],
+ "Saved “{slug}”.": [
+  "« {slug} » enregistré.",
+  "“{slug}” guardado."
+ ],
+ "Display disconnected": [
+  "Écran déconnecté",
+  "Ecrã desligado"
+ ],
+ "Graphics card": [
+  "Carte graphique",
+  "Placa gráfica"
+ ],
+ "Which card the GPU readings come from. Applies when the Monitor restarts.": [
+  "Carte qui fournit les valeurs GPU. S'applique au redémarrage du Monitor.",
+  "Placa que fornece os valores da GPU. Aplica-se ao reiniciar o Monitor."
+ ],
+ "The display port is busy. Close the other program that uses it, then try again.": [
+  "Le port de l'écran est occupé. Fermez l'autre programme qui l'utilise, puis réessayez.",
+  "A porta do ecrã está ocupada. Feche o outro programa que a usa e tente novamente."
+ ],
+ "The display did not answer in time.": [
+  "L'écran n'a pas répondu à temps.",
+  "O ecrã não respondeu a tempo."
+ ],
+ "No display could be opened: unplugged, or another program holds the port.": [
+  "Aucun écran n'a pu être ouvert : débranché, ou un autre programme tient le port.",
+  "Nenhum ecrã pôde ser aberto: desligado, ou outro programa ocupa a porta."
+ ],
+ "Test image failed: {e}": [
+  "Échec de l'image de test : {e}",
+  "Falha na imagem de teste: {e}"
  ]
 }

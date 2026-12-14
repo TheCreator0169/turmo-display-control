@@ -165,7 +165,8 @@ impl App {
         card(ui, |ui| {
             kv(ui, "Version", |ui| mono(ui, crate::VERSION_TAG));
             kv(ui, "Port", |ui| mono(ui, self.port_text(st)));
-            kv(ui, "Settings file", |ui| { ui.add(egui::Label::new(egui::RichText::new(settings::path().display().to_string()).monospace().size(11.0)).truncate()); });
+            let note = self.note.clone();
+            kv(ui, "Settings file", |ui| crate::about_page::path_label(ui, &note, &crate::about_page::pshown(&settings::path()), 11.0, true));
         });
         gap(ui);
         card(ui, |ui| {

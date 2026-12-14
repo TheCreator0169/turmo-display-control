@@ -3,6 +3,40 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.11 (2026-12-14)
+---------------------
+- Changed: Graph page, Add graph, Remove, Load from theme and Save to theme now look like the °C / °F buttons (same height, fill and text).
+
+v0.4.1.10 (2026-12-14)
+---------------------
+- Fix: Theme Editor, choosing a background on a new or copied theme did nothing. The theme is now saved first, then gets the picture.
+  A refusal is written inside the Backgrounds window.
+- Changed: Backgrounds window. The chosen background is outlined, names are centred, Close sits on the right. "Picture box" moved
+  to the Theme Editor toolbar, next to Backgrounds.
+
+v0.4.1.9 (2026-12-14)
+---------------------
+- New: Gallery, a pencil on your own themes renames them or moves them to another category.
+- New: a message appears at the bottom right of the window (Copied, Exported, Imported...), then fades. It replaces the line of text
+  that used to sit in the page.
+- New: Windows notification when the display link is lost and when it is back (4 s of loss, so a blink stays silent).
+- New: Settings > Display > Graphics card, when two or more NVIDIA cards are found.
+- New: portable mode. A file named `portable` beside the exes keeps settings, themes and logs in a `data` folder there.
+- New: plain-language messages for a busy port, a timeout, a full disk or a missing file (Test image, Monitor start, saving).
+- New: uninstalling removes everything TURMO made: the app folder, `%LOCALAPPDATA%\TURMO`, the start-up entry and the helper task. Your
+  settings and themes (`%APPDATA%\TURMO`) are deleted only if you answer Yes (a silent uninstall deletes them).
+- Fixed: the "Import theme (.json)" label was not centred. Paths no longer show the user name (`%USERPROFILE%\...`); a click on a path
+  copies it.
+
+v0.4.1.8 (2026-12-14)
+---------------------
+- New: Welcome dialog at the very first start (language, display found, CPU temperature helper, Default or Minimalist look). It closes
+  only with Done and never shows on an update.
+- New: Settings > Backup & restore exports and imports all settings (`settings.json`); an import keeps the old file as `settings.json.bak`.
+- New: the theme editor exports a theme as JSON (a zip when it uses pictures) and imports one, also from the Gallery ("Import theme (.json)").
+- New: backgrounds in the editor (Midnight, Aurora, Grid, Carbon, Glow, Dots, or your own PNG), an Image widget and a Picture box. Pictures
+  are PNG only and only for your own saved themes.
+
 v0.4.1.7 (2026-12-14)
 ---------------------
 - New: the Monitor measures disk speed (`disk.read`, `disk.write`, bytes per second, all fixed drives together). The "core-matrix"

@@ -14,11 +14,12 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.7";
-pub const VERSION_TAG: &str = "v0.4.1.7";
+pub const VERSION: &str = "0.4.1.11";
+pub const VERSION_TAG: &str = "v0.4.1.11";
 
 mod appearance;
 mod diagnostics_page;
+mod filedlg;
 mod gallery;
 mod graph_page;
 mod guilog;
@@ -31,7 +32,9 @@ mod splash;
 mod splash_frames;
 mod startup;
 mod theme_editor;
+mod transfer;
 mod tray;
+mod welcome;
 mod update;
 use std::sync::atomic::Ordering::Relaxed;
 use i18n::{tr, trf};
@@ -138,9 +141,7 @@ fn monitor_exe() -> Option<PathBuf> {
 }
 
 fn stderr_file() -> Option<std::fs::File> {
-    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("TURMO");
-    std::fs::create_dir_all(&dir).ok()?;
-    std::fs::File::create(dir.join("monitor_stderr.txt")).ok()
+    std::fs::File::create(turmo_monitor::lock::local_dir().join("monitor_stderr.txt")).ok()
 }
 
 fn command(args: &[&str]) -> Result<std::process::Command, String> {
@@ -163,7 +164,7 @@ fn stop_own_monitor() {
 fn start_monitor() -> String {
     if let Some(pid) = lock::holder_pid() { return trf("A Monitor already runs (PID {pid}).", &[("pid", &pid.to_string())]); }
     let _ = std::fs::remove_file(lock::stop_request_path());
-    match command(&["--run"]).and_then(|mut c| c.spawn().map_err(|e| e.to_string())) {
+    match command(&["--run"]).and_then(|mut c| c.spawn().map_err(|e| transfer::friendly_io(&e))) {
         Ok(child) => { guilog::line(&format!("monitor: started PID {}", child.id())); OWN_MONITOR.store(child.id(), std::sync::atomic::Ordering::Relaxed); tr("Monitor started.").into() }
         Err(e) => trf("Cannot start the Monitor: {e}", &[("e", &e)]),
     }
@@ -186,9 +187,13 @@ fn stop_monitor() -> String {
 
 fn test_image() -> String {
     if lock::holder_pid().is_some() { return tr("Stop the Monitor first: the port is in use.").into(); }
-    match command(&["--test-image"]).and_then(|mut c| c.status().map_err(|e| e.to_string())) {
+    match command(&["--test-image"]).and_then(|mut c| c.status().map_err(|e| transfer::friendly_io(&e))) {
         Ok(s) if s.success() => tr("Test image sent.").into(),
-        Ok(s) => trf("Test image failed (exit {code}). See monitor_stderr.txt.", &[("code", &s.code().unwrap_or(-1).to_string())]),
+        Ok(s) if s.code() == Some(2) => tr("No display could be opened: unplugged, or another program holds the port.").into(),
+        Ok(s) => match log_tail(1).trim() {
+            "" => trf("Test image failed (exit {code}). See monitor_stderr.txt.", &[("code", &s.code().unwrap_or(-1).to_string())]),
+            last => trf("Test image failed: {e}", &[("e", &transfer::friendly_text(last))]),
+        },
         Err(e) => trf("Cannot run the test image: {e}", &[("e", &e)]),
     }
 }
@@ -202,7 +207,7 @@ fn save_setting(key: &str, value: Value) -> String {
     let tmp = path.with_extension("tmp");
     match std::fs::write(&tmp, serde_json::to_string_pretty(&v).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &path)) {
         Ok(()) => format!("{key}: {}", value.as_str().map_or(value.to_string(), str::to_string)),
-        Err(e) => trf("Cannot save {key}: {e}", &[("key", key), ("e", &e.to_string())]),
+        Err(e) => trf("Cannot save {key}: {e}", &[("key", key), ("e", &transfer::friendly_io(&e))]),
     }
 }
 
@@ -218,8 +223,7 @@ fn scan_ports() -> Vec<String> {
 
 /// Last lines of what the Monitor wrote on its error stream.
 fn log_tail(n: usize) -> String {
-    let Some(p) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("TURMO").join("monitor_stderr.txt")) else { return String::new() };
-    let t = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let t = std::fs::read(turmo_monitor::lock::local_dir().join("monitor_stderr.txt")).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let lines: Vec<&str> = t.lines().collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
@@ -239,7 +243,7 @@ fn save_png(path: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> String {
         enc.set_depth(png::BitDepth::Eight);
         enc.write_header().and_then(|mut x| x.write_image_data(rgb)).map_err(|e| e.to_string())
     });
-    match res { Ok(()) => trf("Saved {path}", &[("path", &path.display().to_string())]), Err(e) => trf("Cannot save the picture: {e}", &[("e", &e)]) }
+    match res { Ok(()) => trf("Saved {path}", &[("path", &about_page::pshown(&path))]), Err(e) => trf("Cannot save the picture: {e}", &[("e", &e)]) }
 }
 
 /// (name, accent, bg) of a theme for the colour strip; falls back to the folder name.
@@ -303,6 +307,9 @@ struct App {
     logged: (usize, Option<(i32, i32)>),
     update: update::Ui,
     look: appearance::Look,
+    welcome: welcome::Welcome,
+    /// The note on show in the toast and when it appeared.
+    toast: (String, Instant),
 }
 
 impl App {
@@ -318,7 +325,26 @@ impl App {
         std::thread::spawn(move || sampler(c, s));
         App { shared, page: 0, shown_page: 0, panel: Default::default(), texture: None, seen_frame: 0, note: Arc::default(), busy: Arc::default(), running: lock::holder_pid(),
               link: link_status(), write_ms: None, polled: Instant::now(), preview_on: true, fps: 2.0, bright: 100.0, bright_hold: None, ports: scan_ports(),
-              themes: Themes::find(None).names(), log: log_tail(200), fps_mark: (Instant::now(), 0), real_fps: 0.0, gallery: Default::default(), settings_ui: Default::default(), editor: Default::default(), diag: Default::default(), graph: Default::default(), logo: None, logged: (usize::MAX, None), update: Default::default(), look: appearance::Look::from(&saved) }
+              themes: Themes::find(None).names(), log: log_tail(200), fps_mark: (Instant::now(), 0), real_fps: 0.0, gallery: Default::default(), settings_ui: Default::default(), editor: Default::default(), diag: Default::default(), graph: Default::default(), logo: None, logged: (usize::MAX, None), update: Default::default(), look: appearance::Look::from(&saved), welcome: welcome::start(), toast: (String::new(), Instant::now()) }
+    }
+
+    /// Bottom-right message for whatever was put in `note`: shown for `TOAST_SECS`, fades out, then the note is emptied
+    /// (so the same text can be shown again).
+    fn toast(&mut self, ctx: &egui::Context) {
+        let text = self.note.lock().unwrap().clone();
+        if text != self.toast.0 { self.toast = (text.clone(), Instant::now()); }
+        if text.is_empty() { return; }
+        let left = TOAST_SECS - self.toast.1.elapsed().as_secs_f32();
+        if left <= 0.0 { self.note.lock().unwrap().clear(); self.toast.0.clear(); return; }
+        let fade = (left / TOAST_FADE).min(1.0);
+        ctx.request_repaint_after(Duration::from_secs_f32(if fade < 1.0 { 0.03 } else { left - TOAST_FADE }));
+        egui::Area::new(egui::Id::unique("toast")).order(egui::Order::Foreground).anchor(egui::Align2::RIGHT_BOTTOM, Vec2::new(-16.0, -16.0)).interactable(false).show(ctx, |ui| {
+            ui.set_opacity(fade);
+            egui::Frame::new().fill(c_bg3()).stroke(Stroke::new(1.0, c_line())).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+                ui.set_max_width(360.0);
+                ui.label(egui::RichText::new(&text).size(13.0).color(c_text()));
+            });
+        });
     }
 
     /// Runs a slow action off the UI thread; the buttons stay off until it ends.
@@ -375,6 +401,9 @@ const GAP: f32 = 16.0;
 const EDGE: i8 = 12;
 /// Big buttons are the actions of a card; small ones (chips) are options. One height each, everywhere.
 const BTN_BIG: f32 = 34.0;
+/// How long a toast stays, and the last part of it that fades.
+const TOAST_SECS: f32 = 3.5;
+const TOAST_FADE: f32 = 0.4;
 const BTN_SMALL: f32 = 26.0;
 /// Live Preview buttons: between the big and the small, so the left column fits the smallest window.
 const BTN_MID: f32 = 28.0;
@@ -809,6 +838,8 @@ impl eframe::App for App {
         self.update_dialogs(&ctx);
         guilog::at("apply mode");
         self.apply_mode(&ctx);
+        self.welcome_dialog(&ctx);
+        self.toast(&ctx);
         guilog::at("shared lock");
         {
             let mut g = self.shared.lock().unwrap();
@@ -943,7 +974,6 @@ impl App {
             (g.readings.clone(), g.history.clone(), g.settings.clone(), g.theme_dir.clone(), g.error.clone())
         };
         let busy = *self.busy.lock().unwrap();
-        let note = self.note.lock().unwrap().clone();
         let running = self.running.is_some();
         let landscape = !st.orientation.eq_ignore_ascii_case("portrait");
         let resolution = if landscape { "480 × 320" } else { "320 × 480" };
@@ -987,7 +1017,6 @@ impl App {
                             if ctl_tile(ui, tw, !busy && !running, '\u{E91B}', None, "Test image", "RGB pattern") { act = Some(Act::Test); }
                         });
                     });
-                    if !note.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&note).size(12.0).color(c_muted())); }
                     if let Some(e) = &error { ui.label(egui::RichText::new(e).size(12.0).color(c_crit())); }
                 });
                 gap(ui);
@@ -1098,7 +1127,6 @@ impl App {
     fn monitor_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (_, st, dir, _, _) = self.snapshot();
         let busy = *self.busy.lock().unwrap();
-        let note = self.note.lock().unwrap().clone();
         let running = self.running.is_some();
         header(ui, "Monitor", "The background worker that drives the display.");
         let w = ((ui.available_width() - GAP) / 2.0).floor();
@@ -1146,7 +1174,6 @@ impl App {
                             if button(&mut b[1], !busy && running, "Restart monitor", "Reset the USB link", false) { self.run(ctx, || { stop_monitor(); start_monitor() }); }
                         });
                     });
-                    if !note.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&note).size(12.0).color(c_muted())); }
                 });
                 gap(ui);
                 card_fill(ui, 0.0, |ui| {
@@ -1165,7 +1192,6 @@ impl App {
     fn preview_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (readings, st, dir, frame, frame_id) = self.snapshot();
         let busy = *self.busy.lock().unwrap();
-        let note = self.note.lock().unwrap().clone();
         let running = self.running.is_some();
         let history = self.shared.lock().unwrap().history.clone();
         let (w, h) = frame.as_ref().map_or((0, 0), |f| (f.0, f.1));
@@ -1185,7 +1211,6 @@ impl App {
                         }
                         if button_h(&mut b[1], !busy && !running, "Pixel test", "Send the RGB test pattern (the port must be free)", false, BTN_MID) { self.run(ctx, test_image); }
                     });
-                    if !note.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&note).size(12.0).color(c_muted())); }
                 });
                 gap(ui);
                 card(ui, |ui| {
@@ -1297,6 +1322,7 @@ fn main() -> eframe::Result {
     let hidden = args.iter().any(|a| a == "--startup"); // started by Windows at sign-in: window stays in the tray
     // the logo shows first; the window is built behind it, hidden, and shown when the logo is gone
     if !hidden && settings_page::raw().get(SPLASH_KEY).and_then(Value::as_bool).unwrap_or(true) { splash::start(); SPLASH_HELD.store(true, Relaxed); }
+    welcome::probe();
     guilog::init();
     i18n::init();
     tray::START_HIDDEN.store(if hidden || SPLASH_HELD.load(Relaxed) { 5 } else { 0 }, Relaxed);

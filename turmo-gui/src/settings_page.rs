@@ -2,7 +2,7 @@
 //! that the Rust Monitor honours: Display, Screen colour, Units, CPU temperature, Port).
 use super::*;
 
-const SECTIONS: [(&str, &str); 9] = [
+const SECTIONS: [(&str, &str); 10] = [
     ("Display", "Orientation and refresh rate of the 3.5″ screen."),
     ("Screen colour", "Match the screen's colours to the previews. Changes reach the running display at once."),
     ("Units", "How values are written on the display."),
@@ -12,6 +12,7 @@ const SECTIONS: [(&str, &str); 9] = [
     ("Appearance", "Text size and spacing of this window."),
     ("Logs", "Keep the log files small: old ones are removed by themselves."),
     ("Language", "Language of this window."),
+    ("Backup & restore", "Export or import all settings."),
 ];
 const LOGS: usize = 7;
 /// Off: a click on the tray icon opens the whole window instead of the small panel.
@@ -26,6 +27,8 @@ pub struct SettingsUi {
     gain_hold: Option<Instant>,
     port: String,
     port_init: bool,
+    /// NVIDIA cards found, asked once when the Display section first opens.
+    gpus: Option<Vec<String>>,
     helper: Option<bool>,
     helper_polled: Option<Instant>,
     /// Logs folder (files, bytes), refreshed every 3 s while the Logs section is open.
@@ -45,7 +48,7 @@ pub(crate) fn helper_up() -> bool {
 
 /// Registers the elevated helper task with the installer's own script (one UAC prompt) and waits for the helper to answer.
 /// The paths travel in environment variables, so no quoting can break them.
-fn enable_helper() -> String {
+pub(crate) fn enable_helper() -> String {
     let fail = |e: &str| trf("Cannot enable CPU temperature: {e}", &[("e", e)]);
     let Some(app) = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf)) else { return fail("no install folder") };
     let (script, dir) = (app.join("installer").join("helper_task.ps1"), app.join("helper"));
@@ -76,7 +79,12 @@ pub fn toggle(ui: &mut egui::Ui, on: bool) -> bool {
 pub fn row(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) { row_raw(ui, tr(title), tr(desc), control) }
 
 /// Same, for texts that are already translated (built with `trf`).
-fn row_raw(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+pub fn row_raw(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut egui::Ui)) {
+    row_with(ui, title, |ui| { ui.label(egui::RichText::new(desc).size(12.0).color(c_muted())); }, control)
+}
+
+/// Same, with the description drawn by the caller (a clickable path, for one).
+pub fn row_with(ui: &mut egui::Ui, title: &str, desc: impl FnOnce(&mut egui::Ui), control: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(2.0);
     ui.separator();
     ui.add_space(2.0);
@@ -84,7 +92,7 @@ fn row_raw(ui: &mut egui::Ui, title: &str, desc: &str, control: impl FnOnce(&mut
         ui.vertical(|ui| {
             ui.set_width((ui.available_width() - CTRL_W - 16.0).max(160.0));
             ui.label(egui::RichText::new(title).size(14.0).strong());
-            ui.label(egui::RichText::new(desc).size(12.0).color(c_muted()));
+            desc(ui);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| control(ui));
     });
@@ -143,6 +151,7 @@ impl App {
                         5 => self.section_startup(ui),
                         6 => self.section_appearance(ui),
                         LOGS => self.section_logs(ui),
+                        9 => self.section_backup(ui),
                         _ => self.section_language(ui),
                     }
                 });
@@ -192,6 +201,42 @@ impl App {
         });
     }
 
+    fn section_backup(&mut self, ui: &mut egui::Ui) {
+        let json = [("JSON", "*.json")];
+        let mut say = None;
+        let note = self.note.clone();
+        row_with(ui, tr("Export settings"), |ui| crate::about_page::path_label(ui, &note, &crate::about_page::pshown(&settings::path()), 12.0, false), |ui| {
+            if small_btn(ui, "Export settings").clicked() {
+                if let Some(to) = filedlg::save(tr("Export settings"), &json, "turmo-settings.json", "json") {
+                    say = Some(match transfer::export_settings(&settings::path(), &to) {
+                        Ok(()) => format!("{} · {}", tr("Exported"), crate::about_page::pshown(&to)),
+                        Err(e) => format!("{}: {e}", tr("Could not export the settings")),
+                    });
+                }
+            }
+        });
+        row_raw(ui, tr("Import settings"), "settings.json.bak", |ui| {
+            if small_btn(ui, "Import settings").clicked() {
+                if let Some(from) = filedlg::open(tr("Import settings"), &json) {
+                    say = Some(match transfer::import_settings(&from, &settings::path()) {
+                        Ok(()) => {
+                            let now = raw(); // what the GUI keeps in memory follows the file; the Monitor already does
+                            if let Some(l) = now.get("language").and_then(Value::as_str) { i18n::set(l); }
+                            let look = appearance::Look::from(&now);
+                            (self.look.minimal, self.look.compact, self.look.smooth, self.look.font) = (look.minimal, look.compact, look.smooth, look.font);
+                            LIGHT.store(now.get("app_mode").and_then(Value::as_str) == Some("light"), Relaxed);
+                            visuals(ui.ctx());
+                            ui.ctx().set_zoom_factor(look.font);
+                            format!("{} · {}", tr("Imported"), crate::about_page::pshown(&from))
+                        }
+                        Err(e) => format!("{}: {e}", tr("Could not import the settings")),
+                    });
+                }
+            }
+        });
+        if let Some(s) = say { *self.note.lock().unwrap() = s; }
+    }
+
     fn section_language(&mut self, ui: &mut egui::Ui) {
         row(ui, "Language", "Language of this window.", |ui| {
             ui.horizontal(|ui| {
@@ -233,6 +278,17 @@ impl App {
     fn section_display(&mut self, ui: &mut egui::Ui, st: &Settings) {
         ui.add_space(4.0);
         self.display_controls(ui, st, false); // brightness lives on Monitor, Live Preview and the tray panel
+        let gpus = self.settings_ui.gpus.get_or_insert_with(turmo_monitor::telemetry::gpu_names).clone();
+        if gpus.len() > 1 {
+            let cur = raw().get("gpu_index").and_then(Value::as_u64).map_or(0, |i| i as usize).min(gpus.len() - 1);
+            row(ui, "Graphics card", "Which card the GPU readings come from. Applies when the Monitor restarts.", |ui| {
+                egui::ComboBox::from_id_salt("gpu-pick").width(220.0).selected_text(gpus[cur].clone()).show_ui(ui, |ui| {
+                    for (i, name) in gpus.iter().enumerate() {
+                        if ui.selectable_label(i == cur, name).clicked() && i != cur { self.save("gpu_index", json!(i)); }
+                    }
+                });
+            });
+        }
     }
 
     fn section_colour(&mut self, ui: &mut egui::Ui, st: &Settings) {

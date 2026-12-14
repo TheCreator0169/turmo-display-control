@@ -4,9 +4,10 @@
 use super::*;
 use turmo_monitor::render::{LocalTime, Theme};
 
-const TILES: [(&str, &str, &str); 8] = [
+const TILES: [(&str, &str, &str); 9] = [
     ("rect", "Rect", "Card or fill"), ("clock", "Clock", "Time and date"), ("metric", "Metric", "Number + unit"), ("gauge", "Gauge", "Value ring"),
     ("bar", "Bar", "Progress bar"), ("graph", "Graph", "Sensor history"), ("text", "Text", "Static label"), ("icon", "Icon", "Round icon"),
+    ("image", "Image", "Picture box"),
 ];
 const WALL: &str = "background-image";
 const FALLBACK_SENSORS: [&str; 8] = ["cpu.load", "cpu.temp", "gpu.load", "gpu.temp", "mem.load", "mem.used", "net.down", "net.up"];
@@ -41,6 +42,11 @@ fn type_icon(p: &egui::Painter, r: Rect, kind: &str, col: Color32) {
         "graph" => { p.add(egui::Shape::line(vec![at(-7.0, 4.0), at(-3.0, -2.0), at(0.0, 2.0), at(3.0, -5.0), at(7.0, -1.0)], st)); }
         "text" => { p.text(c, egui::Align2::CENTER_CENTER, "T", FontId::proportional(14.0 * u), col); }
         "icon" => { p.circle_stroke(c, 7.0 * u, st); p.circle_filled(c, 3.0 * u, col); }
+        "image" => {
+            p.rect_stroke(Rect::from_center_size(c, Vec2::new(14.0 * u, 11.0 * u)), CornerRadius::same(2), st, StrokeKind::Inside);
+            p.add(egui::Shape::line(vec![at(-6.0, 4.0), at(-2.0, -1.0), at(1.0, 2.0), at(3.0, 0.0), at(6.0, 4.0)], st));
+            p.circle_filled(at(3.5, -2.5), 1.4 * u, col);
+        }
         _ => { p.circle_stroke(c, 5.0 * u, st); }
     }
 }
@@ -86,10 +92,16 @@ pub struct Editor {
     last: Option<Instant>,
     note: String,
     loadable: Vec<String>,
+    bg_open: bool,
+    bg_thumbs: Option<((usize, usize), Vec<(egui::TextureHandle, String)>)>, // thumbnail and stored file name of each built-in background
+    /// The Gallery asked for "Import theme": run it once the editor page is up.
+    pub(crate) pending_import: bool,
+    /// ...into a new draft, so a click on Save theme never overwrites the theme that happened to be open.
+    pub(crate) import_new: bool,
 }
 
 /// ASCII, lower case, words joined by "-", without the portrait suffix.
-fn slug(name: &str) -> String {
+pub(crate) fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
         let c = match c {
@@ -158,6 +170,7 @@ pub(crate) fn new_widget(kind: &str, widgets: &[Value], palette: &Value) -> Valu
         "graph" => json!({"w": 140, "h": 50, "sensor": sensor, "background": "@track", "color": "#ffffff"}),
         "text" => json!({"text": "Label", "font_size": 16, "color": "#ffffff"}),
         "icon" => json!({"icon": "cpu", "size": 48, "stroke": 2, "color": "#ffffff"}),
+        "image" => json!({"w": 96, "h": 96, "src": "", "fit": "contain"}),
         _ => json!({"color": "#ffffff"}),
     };
     w["id"] = json!(id);
@@ -302,6 +315,167 @@ impl Editor {
     }
 }
 
+/// Where a picture comes from.
+#[derive(Clone, Copy)]
+enum Pic<'a> { Wallpaper, Box, Builtin(&'a str), Replace(usize) }
+
+impl Editor {
+    /// Pictures go into this orientation's folder, and only when it is a saved custom theme (built-in themes are never written).
+    fn pic_dir(&self) -> Option<PathBuf> {
+        let v = self.vars[self.orient].as_ref()?;
+        (!self.draft && v.dir.starts_with(Themes::custom())).then(|| v.dir.clone())
+    }
+
+    /// Puts `src` under every other widget as the full-screen background picture; "" removes it.
+    fn set_wall(&mut self, src: &str) {
+        let (w, h) = self.tex_size;
+        let Some(v) = self.vars[self.orient].as_mut() else { return };
+        v.widgets.retain(|x| !is_wall(x));
+        if !src.is_empty() { v.widgets.insert(0, json!({"id": WALL, "type": "image", "x": 0, "y": 0, "w": w, "h": h, "src": src, "fit": "cover"})); }
+        self.sel = None;
+        self.dirty = true;
+    }
+
+    /// True when a picture was put in place.
+    fn use_picture(&mut self, how: Pic) -> bool {
+        let (tw, th) = (self.tex_size.0 as u32, self.tex_size.1 as u32);
+        if tw == 0 || th == 0 { return false; }
+        if self.pic_dir().is_none() { // a new or built-in copy has no folder yet: save it first, so the picture has a place
+            match self.save() { Ok(m) => self.note = m, Err(e) => { self.note = e; return false; } }
+        }
+        let Some(dir) = self.pic_dir() else { return false };
+        let made = match how {
+            Pic::Builtin(n) => transfer::background(n, tw, th).ok_or_else(|| n.to_string()),
+            _ => {
+                let Some(file) = filedlg::open(tr("Choose picture"), &[("PNG", "*.png")]) else { return false };
+                transfer::read_picture_file(&file).map(|p| if matches!(how, Pic::Wallpaper) { transfer::cover(&p, tw, th) } else { transfer::shrink(p, tw.max(th)) })
+            }
+        };
+        let stored = made.and_then(|p| transfer::store_picture(&dir, &p).map(|s| (s, p.w, p.h)));
+        let (src, pw, ph) = match stored { Ok(s) => s, Err(e) => { self.note = trf("Could not use this picture: {reason}", &[("reason", &e)]); return false } };
+        match how {
+            Pic::Wallpaper | Pic::Builtin(_) => self.set_wall(&src),
+            Pic::Box => {
+                let Some(v) = self.vars[self.orient].as_mut() else { return false };
+                let mut w = new_widget("image", &v.widgets, &v.doc["palette"]);
+                let s = (160.0 / pw.max(ph) as f32).min(1.0); // a picture box starts at most 160 px wide, aspect kept
+                w["src"] = json!(src);
+                w["w"] = json!((pw as f32 * s).round().max(1.0) as i64);
+                w["h"] = json!((ph as f32 * s).round().max(1.0) as i64);
+                v.widgets.push(w);
+                self.sel = Some(v.widgets.len() - 1);
+            }
+            Pic::Replace(i) => { if let Some(w) = self.vars[self.orient].as_mut().and_then(|v| v.widgets.get_mut(i)) { w["src"] = json!(src); } }
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// One file: a .zip when a widget uses pictures (theme.json + images/), otherwise plain .json. Current orientation.
+    fn export_theme(&mut self) {
+        let Some(v) = self.vars[self.orient].as_ref() else { return };
+        let slug = slug(&self.name);
+        let mut doc = v.full();
+        doc["name"] = json!(slug);
+        let zip = !transfer::used_pictures(doc["widgets"].as_array().map_or(&[], |a| a)).is_empty();
+        let (ext, kind) = if zip { ("zip", ("ZIP", "*.zip")) } else { ("json", ("JSON", "*.json")) };
+        let Some(to) = filedlg::save(tr("Export JSON"), &[kind], &format!("{slug}_custom.{ext}"), ext) else { return };
+        let done = if zip { transfer::pack(&to, &doc, &v.dir).map(|_| ()) } else {
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&to, t + "\n").map_err(|e| transfer::friendly_io(&e)))
+        };
+        self.note = match done {
+            Ok(()) => trf("Theme exported to {path}", &[("path", &crate::about_page::pshown(&to))]),
+            Err(e) => trf("Could not save {slug}: {reason}", &[("slug", &to.file_name().map_or_else(String::new, |n| n.to_string_lossy().into())), ("reason", &e)]),
+        };
+    }
+
+    /// Takes the widgets and the palette of a .json or .zip into the current orientation; nothing is saved until "Save theme".
+    fn import_theme(&mut self) {
+        let Some(file) = filedlg::open(tr("Import JSON"), &[("Theme", "*.zip;*.json")]) else { return };
+        let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into());
+        let zip = file.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+        let read = if zip { transfer::unpack(&file, self.pic_dir().as_deref()) } else {
+            transfer::read_theme_json(&file).map(|mut d| {
+                for w in d["widgets"].as_array_mut().into_iter().flatten().filter(|w| w["type"] == "image") { w["src"] = json!(""); } // a bare .json carries no pictures
+                (d, 0, 0)
+            })
+        };
+        let (doc, _, lost) = match read { Ok(r) => r, Err(e) => { self.note = trf("Could not import {name}: {reason}", &[("name", &name), ("reason", &e)]); return } };
+        let widgets: Vec<Value> = doc["widgets"].as_array().cloned().unwrap_or_default().into_iter().filter(|w| w["locked"] != true).collect();
+        let Some(v) = self.vars[self.orient].as_mut() else { return };
+        if doc["palette"].is_object() { v.doc["palette"] = doc["palette"].clone(); }
+        let count = widgets.len();
+        v.widgets = widgets;
+        if self.draft {
+            let stem = file.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into());
+            self.name = slug(doc["name"].as_str().filter(|n| !n.is_empty()).unwrap_or(&stem));
+        }
+        self.sel = None;
+        self.dirty = true;
+        self.note = trf("Imported {count} widgets from {name}. Click Save theme to keep them.", &[("count", &count.to_string()), ("name", &name)]);
+        if lost > 0 { self.note += &format!(" · {} ({lost})", trf("Could not use this picture: {reason}", &[("reason", tr("The file is not valid."))])); }
+    }
+
+    fn backgrounds_dialog(&mut self, ctx: &egui::Context) {
+        if !self.bg_open { return; }
+        let (tw, th) = self.tex_size;
+        if tw == 0 || th == 0 { self.bg_open = false; return; }
+        if self.bg_thumbs.as_ref().is_none_or(|(s, _)| *s != (tw, th)) {
+            let (dw, dh) = ((tw / 4).max(1) as u32, (th / 4).max(1) as u32);
+            let thumbs = transfer::BACKGROUNDS.iter().filter_map(|n| transfer::background(n, tw as u32, th as u32)).map(|p| {
+                let s = transfer::resample(&p, (0.0, 0.0, p.w as f32, p.h as f32), dw, dh);
+                (ctx.load_texture("bg-thumb", egui::ColorImage::from_rgba_unmultiplied([dw as usize, dh as usize], &s.rgba), egui::TextureOptions::LINEAR), transfer::picture_name(&p))
+            }).collect();
+            self.bg_thumbs = Some(((tw, th), thumbs));
+        }
+        #[derive(Clone, Copy)]
+        enum Act { Close, Wall(usize), Mine, Remove }
+        let mut act = None;
+        let thumbs = self.bg_thumbs.as_ref().map(|t| t.1.clone()).unwrap_or_default();
+        let note = self.note.clone();
+        let current = self.vars[self.orient].as_ref().and_then(|v| v.widgets.iter().find(|w| is_wall(w))).and_then(|w| w["src"].as_str()).map(|s| s.rsplit('/').next().unwrap_or(s).to_string());
+        let m =egui::Modal::new(egui::Id::unique("backgrounds")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(egui::RichText::new(tr("Backgrounds")).size(16.0).strong());
+            ui.add_space(8.0);
+            let size = Vec2::new(110.0, 110.0 * th as f32 / tw as f32);
+            for (r, chunk) in thumbs.chunks(3).enumerate() {
+                ui.horizontal(|ui| {
+                    for (c, (tex, file)) in chunk.iter().enumerate() {
+                        let i = r * 3 + c;
+                        let chosen = current.as_deref() == Some(file.as_str());
+                        ui.vertical(|ui| {
+                            let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+                            ui.painter().image(tex.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+                            let lit = chosen || resp.hovered();
+                            ui.painter().rect_stroke(rect, CornerRadius::same(2), Stroke::new(if lit { 2.0 } else { 1.0 }, if lit { c_cyan() } else { c_line() }), StrokeKind::Inside);
+                            ui.add_sized([size.x, 16.0], egui::Label::new(egui::RichText::new(tr(transfer::BACKGROUNDS[i])).size(12.0).color(if chosen { c_cyan() } else { c_muted() })));
+                            if resp.clicked() { act = Some(Act::Wall(i)); }
+                        });
+                    }
+                });
+            }
+            ui.add_space(8.0);
+            if !note.is_empty() { ui.label(egui::RichText::new(&note).size(12.0).color(c_muted())); ui.add_space(4.0); } // the page behind the dialog is hidden: say why nothing happened here
+            ui.horizontal(|ui| {
+                if small_btn(ui, "Your picture").clicked() { act = Some(Act::Mine); }
+                if small_btn(ui, "Remove").clicked() { act = Some(Act::Remove); }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if small_btn(ui, "Close").clicked() { act = Some(Act::Close); } });
+            });
+        });
+        if act.is_none() && m.should_close() { act = Some(Act::Close); }
+        let Some(act) = act else { return };
+        self.note.clear();
+        let done = match act {
+            Act::Close => true,
+            Act::Wall(i) => self.use_picture(Pic::Builtin(transfer::BACKGROUNDS[i])),
+            Act::Mine => self.use_picture(Pic::Wallpaper),
+            Act::Remove => { self.set_wall(""); true }
+        };
+        if done { self.bg_open = false; }
+    }
+}
+
 fn copy_assets(from: &std::path::Path, to: &std::path::Path) {
     let Ok(rd) = std::fs::read_dir(from) else { return };
     for e in rd.flatten() {
@@ -356,6 +530,14 @@ impl App {
                 if let Some(n) = pick { ed.open(&n, false); }
             });
         });
+        if std::mem::take(&mut ed.pending_import) {
+            if std::mem::take(&mut ed.import_new) {
+                ed.open("custom-blank-canvas", true);
+                if !st.orientation.eq_ignore_ascii_case("landscape") && ed.vars[1].is_some() { ed.orient = 1; }
+            }
+            ed.import_theme();
+        }
+        ed.backgrounds_dialog(ctx);
         if !ed.note.is_empty() { ui.label(egui::RichText::new(ed.note.clone()).size(12.0).color(c_muted())); }
         gap(ui);
         let (left_w, right_w, gx) = (230.0, 250.0, GAP);
@@ -438,9 +620,9 @@ impl Editor {
     fn centre(&mut self, ui: &mut egui::Ui, avail_h: f32) {
         let have = [self.vars[0].is_some(), self.vars[1].is_some()];
         let (w, h) = self.tex_size;
-        // two toolbar rows of one height, centred; the picture takes what is left down to the bottom of the side cards
+        // three toolbar rows of one height, centred; the picture takes what is left down to the bottom of the side cards
         const ROW_GAP: f32 = 8.0;
-        let (fit_w, fit_h) = (ui.max_rect().width(), avail_h - 2.0 * (BTN_SMALL + ROW_GAP) - 2.0);
+        let (fit_w, fit_h) = (ui.max_rect().width(), avail_h - 3.0 * (BTN_SMALL + ROW_GAP) - 2.0);
         let fit = fit_zoom(fit_w, fit_h, w, h); // zoom 0 = fit
         let shown = if self.zoom == 0.0 { fit } else { self.zoom };
         let row = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -463,6 +645,12 @@ impl Editor {
             if ui.add(egui::Slider::new(&mut z, 0.3..=2.0).show_value(false)).changed() { self.zoom = z; }
             if small_btn(ui, "Fit").clicked() { self.zoom = 0.0; }
             ui.label(egui::RichText::new(format!("{w} × {h} · {:.0}%", shown * 100.0)).size(12.0).color(c_muted()));
+        });
+        row(ui, &mut |ui| {
+            if small_btn(ui, "Backgrounds").clicked() { self.bg_open = true; self.note.clear(); }
+            if small_btn(ui, "Picture box").clicked() { self.note.clear(); self.use_picture(Pic::Box); }
+            if small_btn(ui, "Export JSON").clicked() { self.export_theme(); }
+            if small_btn(ui, "Import JSON").clicked() { self.import_theme(); }
         });
         let Some(tex) = self.tex.clone() else { return };
         let zoom = if self.zoom == 0.0 { fit } else { self.zoom }.max(0.3);
@@ -513,6 +701,7 @@ impl Editor {
 
     fn right(&mut self, ui: &mut egui::Ui, sensors: &[String]) {
         let mut changed = false;
+        let mut choose = false;
         let mut action = None;
         let sel = self.sel;
         card_fill(ui, 0.0, |ui| {
@@ -558,7 +747,15 @@ impl Editor {
                     colour_field(ui, w, &palette, "Outline", "outline", &mut changed);
                     field(ui, "Outline width", |ui| nums(ui, w, &[("outline_width", "px", 0.0)], &mut changed));
                 }
-                if t == "image" { text_field(ui, w, "Picture file", "src", &mut changed); choice_field(ui, w, "Fit", "fit", &["contain".into(), "cover".into(), "stretch".into()], &mut changed); }
+                if t == "image" {
+                    field(ui, "Picture file", |ui| {
+                        ui.horizontal(|ui| {
+                            if small_btn(ui, "Choose picture").clicked() { choose = true; }
+                            ui.add(egui::Label::new(egui::RichText::new(w["src"].as_str().unwrap_or("")).size(11.5).color(c_muted())).truncate());
+                        });
+                    });
+                    choice_field(ui, w, "Fit", "fit", &["contain".into(), "cover".into(), "stretch".into()], &mut changed);
+                }
             });
             ui.add_space(6.0);
             ui.columns(2, |c| {
@@ -569,6 +766,7 @@ impl Editor {
         });
         if changed { self.dirty = true; }
         let Some(i) = sel else { return };
+        if choose { self.use_picture(Pic::Replace(i)); }
         let Some(v) = self.vars[self.orient].as_mut() else { return };
         match action {
             Some(true) if i < v.widgets.len() => {
@@ -691,6 +889,41 @@ mod tests {
         other.open("base-theme", false);
         other.name = "mon-copie".into();
         assert!(other.save().unwrap_err().contains("already exists"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_background_needs_a_saved_theme_then_sits_under_the_widgets() {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root = std::env::temp_dir().join(format!("turmo-ed-bg-{}", std::process::id()));
+        let builtin = root.join("themes");
+        std::fs::create_dir_all(builtin.join("base-theme")).unwrap();
+        std::fs::write(builtin.join("base-theme").join("theme.json"), json!({"name": "base-theme", "display": {"width": 480, "height": 320}, "widgets": [{"id": "bg", "type": "image", "src": "bg.png", "locked": true}]}).to_string()).unwrap();
+        unsafe { std::env::set_var("APPDATA", root.join("appdata")); std::env::set_var("TURMO_THEMES", &builtin); }
+        let mut ed = Editor::default();
+        ed.open("base-theme", false);
+        ed.tex_size = (480, 320);
+        assert!(ed.pic_dir().is_none());
+        ed.name = "base-theme".into();
+        assert!(!ed.use_picture(Pic::Builtin("Grid"))); // the name of a built-in theme cannot be saved: nothing is written
+        assert!(ed.note.starts_with("Built-in") && ed.pic_dir().is_none());
+        ed.name = "with-bg".into();
+        assert!(ed.use_picture(Pic::Builtin("Grid")) && !ed.draft); // a copy is saved first, then gets its picture
+        let dir = ed.pic_dir().expect("saved custom theme");
+        ed.set_wall("");
+        let w = new_widget("text", &[], &Value::Null);
+        ed.vars[0].as_mut().unwrap().widgets.push(w);
+        assert!(ed.use_picture(Pic::Builtin("Grid")));
+        let v = ed.vars[0].as_ref().unwrap();
+        assert!(is_wall(&v.widgets[0]) && v.widgets.len() == 2);
+        let src = v.widgets[0]["src"].as_str().unwrap().to_string();
+        assert!(dir.join(&src).is_file());
+        assert!(src.ends_with(&transfer::picture_name(&transfer::background("Grid", 480, 320).unwrap()))); // the dialog finds the chosen thumbnail by this name
+        assert!(ed.use_picture(Pic::Builtin("Dots"))); // replaces, never stacks
+        assert_eq!(ed.vars[0].as_ref().unwrap().widgets.iter().filter(|w| is_wall(w)).count(), 1);
+        ed.set_wall("");
+        assert_eq!(ed.vars[0].as_ref().unwrap().widgets.len(), 1);
+        assert_eq!(ed.vars[0].as_ref().unwrap().locked.len(), 1);
         let _ = std::fs::remove_dir_all(root);
     }
 

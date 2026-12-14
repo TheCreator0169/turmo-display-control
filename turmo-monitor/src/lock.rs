@@ -17,10 +17,27 @@ unsafe extern "system" {
     fn SetConsoleCtrlHandler(f: Option<unsafe extern "system" fn(u32) -> i32>, add: i32) -> i32;
 }
 
-/// `%APPDATA%\TURMO` (created on demand), where the GUI and the Monitor meet.
+/// Portable mode: a file named `portable` beside the exe keeps everything in a `data` folder there.
+pub fn portable_in(exe_dir: &std::path::Path) -> Option<PathBuf> { exe_dir.join("portable").is_file().then(|| exe_dir.join("data")) }
+
+fn portable() -> Option<&'static PathBuf> {
+    static P: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    P.get_or_init(|| portable_in(std::env::current_exe().ok()?.parent()?)).as_ref()
+}
+
+/// `%APPDATA%\TURMO` (created on demand), where the GUI and the Monitor meet; `data` beside the exe in portable mode.
 pub fn config_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).unwrap_or_default();
-    let d = base.join("TURMO");
+    let d = portable().cloned().unwrap_or_else(|| {
+        let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).unwrap_or_default();
+        base.join("TURMO")
+    });
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+/// `%LOCALAPPDATA%\TURMO` (logs, Monitor error file); `data\local` beside the exe in portable mode.
+pub fn local_dir() -> PathBuf {
+    let d = portable().map(|p| p.join("local")).unwrap_or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("TURMO"));
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -126,6 +143,15 @@ pub fn stop_requested() -> bool {
 mod tests {
     use super::*;
     fn dir(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("turmo-lock-{name}-{}", std::process::id())); let _ = std::fs::create_dir_all(&d); d }
+
+    #[test] fn a_portable_marker_moves_the_data_beside_the_exe() {
+        let d = dir("portable");
+        let _ = std::fs::remove_file(d.join("portable"));
+        assert_eq!(portable_in(&d), None);
+        std::fs::write(d.join("portable"), "").unwrap();
+        assert_eq!(portable_in(&d), Some(d.join("data")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test] fn free_lock_is_taken() {
         let p = dir("free").join("monitor.lock");

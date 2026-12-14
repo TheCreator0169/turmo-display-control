@@ -47,10 +47,17 @@ struct Nvml {
     mem: unsafe extern "C" fn(*mut c_void, *mut [u64; 3]) -> i32,
     dev: *mut c_void,
     name: String,
+    index: u32,
+}
+
+/// Names of the NVIDIA cards, in NVML order (empty without an NVIDIA driver).
+pub fn gpu_names() -> Vec<String> {
+    (0..8).map_while(|i| Nvml::open(i).filter(|n| n.index == i)).map(|n| tidy(&n.name, false)).collect()
 }
 
 impl Nvml {
-    fn open() -> Option<Nvml> {
+    /// Card number `index`; the first one when that number does not exist.
+    fn open(index: u32) -> Option<Nvml> {
         unsafe {
             let name: Vec<u16> = "nvml.dll\0".encode_utf16().collect();
             let lib = LoadLibraryW(name.as_ptr());
@@ -64,13 +71,17 @@ impl Nvml {
             let get_name = sym(b"nvmlDeviceGetName\0").map(|p| std::mem::transmute::<_, unsafe extern "C" fn(*mut c_void, *mut u8, u32) -> i32>(p));
             if init() != 0 { return None; }
             let mut dev = std::ptr::null_mut();
-            if by_index(0, &mut dev) != 0 { return None; }
+            let mut index = index;
+            if by_index(index, &mut dev) != 0 {
+                index = 0;
+                if by_index(0, &mut dev) != 0 { return None; }
+            }
             let mut name = String::new();
             if let Some(f) = get_name {
                 let mut buf = [0u8; 96];
                 if f(dev, buf.as_mut_ptr(), 96) == 0 { name = String::from_utf8_lossy(&buf[..buf.iter().position(|&b| b == 0).unwrap_or(96)]).into_owned(); }
             }
-            Some(Nvml { util, temp, mem, dev, name })
+            Some(Nvml { util, temp, mem, dev, name, index })
         }
     }
 }
@@ -191,7 +202,7 @@ fn tidy(raw: &str, cpu: bool) -> String {
 
 impl Telemetry {
     pub fn new() -> Telemetry {
-        Telemetry { cpu: None, net: None, disk_io: None, nvml: Nvml::open(), helper_retry: Instant::now(), temp: None, cores: Vec::new(),
+        Telemetry { cpu: None, net: None, disk_io: None, nvml: Nvml::open(crate::settings::load_once().0.gpu_index), helper_retry: Instant::now(), temp: None, cores: Vec::new(),
             physical: physical_cores(), drives: Vec::new(), drives_at: None, cpu_name: tidy_cpu(&windows_cpu_name()) }
     }
 

@@ -33,16 +33,27 @@ fn fact(ui: &mut egui::Ui, name: &str, value: &str) {
     });
 }
 
-fn path_row(ui: &mut egui::Ui, name: &str, value: &str) {
+/// `path` for the screen: the user folder as `%USERPROFILE%` (the real home comes from the environment).
+pub fn pshown(path: &std::path::Path) -> String { shown(path, std::env::var_os("USERPROFILE").map(PathBuf::from).as_deref()) }
+
+/// A path as text: a click copies exactly what is shown and says so in the toast.
+pub fn path_label(ui: &mut egui::Ui, note: &Arc<Mutex<String>>, text: &str, size: f32, truncate: bool) {
+    let mut l = egui::Label::new(egui::RichText::new(text).monospace().size(size)).sense(egui::Sense::click());
+    if truncate { l = l.truncate(); }
+    let r = ui.add(l).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Click to copy"));
+    if r.clicked() { ui.ctx().copy_text(text.to_string()); *note.lock().unwrap() = tr("Copied").into(); }
+}
+
+fn path_row(ui: &mut egui::Ui, note: &Arc<Mutex<String>>, name: &str, value: &str) {
     ui.label(egui::RichText::new(tr(name)).size(12.0).color(c_muted()));
-    ui.label(egui::RichText::new(value).monospace().size(11.5));
+    path_label(ui, note, value, 11.5, false);
     ui.add_space(6.0);
 }
 
 impl App {
     pub fn about_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (_, st, _, _, _) = self.snapshot();
-        let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+        let note = self.note.clone();
         let port = if st.port.is_empty() { self.ports.first().cloned().unwrap_or_else(|| tr("auto").into()) } else { st.port.clone() };
         let state = self.update.get();
         // the title block on the left, the Update button on the right (v3 header), one request to GitHub only when it is pressed
@@ -77,14 +88,16 @@ impl App {
                 card_to(&mut c[0], bottom, |ui| {
                     caption(ui, "CONFIGURATION");
                     ui.add_space(6.0);
-                    path_row(ui, "Settings file", &shown(&settings::path(), home.as_deref()));
-                    path_row(ui, "Custom themes", &shown(&Themes::custom(), home.as_deref()));
+                    path_row(ui, &note, "Settings file", &pshown(&settings::path()));
+                    path_row(ui, &note, "Custom themes", &pshown(&Themes::custom()));
                     fact(ui, "Version", VERSION);
                     fact(ui, "License", "GPL-3.0-or-later");
                     fact(ui, "Display", "480 × 320 / 320 × 480");
                     fact(ui, "Port", &format!("{port} · 115200 baud")); // baud: technical, same in every language
                     ui.add_space(6.0);
-                    path_row(ui, "Monitor log", r"%LOCALAPPDATA%\TURMO\monitor_stderr.txt");
+                    let log = turmo_monitor::lock::local_dir().join("monitor_stderr.txt");
+                    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).and_then(|l| log.strip_prefix(l).ok().map(|r| format!("%LOCALAPPDATA%\\{}", r.display())));
+                    path_row(ui, &note, "Monitor log", &local.unwrap_or_else(|| pshown(&log)));
                 });
                 card_to(&mut c[1], bottom, |ui| {
                     caption(ui, "FEATURES");
