@@ -117,7 +117,6 @@ pub static TABLE: &[(&str, &str, &str)] = &[
     ("CPU temperature", "Température CPU", "Temperatura da CPU"),
     ("CPU temperature enabled.", "Température CPU activée.", "Temperatura da CPU ativada."),
     ("CPU temperature through the elevated helper (Intel for now)", "Température du CPU via l'assistant élevé (Intel pour l'instant)", "Temperatura do CPU através do auxiliar elevado (só Intel por agora)"),
-    ("CPU temperature via LibreHardwareMonitor + PawnIO", "Température du CPU via LibreHardwareMonitor + PawnIO", "Temperatura da CPU via LibreHardwareMonitor + PawnIO"),
     ("Cancel", "Annuler", "Cancelar"),
     ("Cannot enable CPU temperature: {e}", "Impossible d'activer la température CPU : {e}", "Não foi possível ativar a temperatura da CPU: {e}"),
     ("Cannot run the test image: {e}", "Impossible de lancer l'image de test : {e}", "Não foi possível executar a imagem de teste: {e}"),

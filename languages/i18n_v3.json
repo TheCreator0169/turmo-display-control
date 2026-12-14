@@ -1855,10 +1855,6 @@
 "Surveillance en temps réel du CPU, GPU, RAM, réseau et disque",
 "Monitoramento em tempo real de CPU, GPU, RAM, rede e disco"
 ],
-"CPU temperature via LibreHardwareMonitor + PawnIO": [
-"Température du CPU via LibreHardwareMonitor + PawnIO",
-"Temperatura da CPU via LibreHardwareMonitor + PawnIO"
-],
 "NVIDIA GPU monitoring via NVML": [
 "Surveillance du GPU NVIDIA via NVML",
 "Monitoramento da GPU NVIDIA via NVML"

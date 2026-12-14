@@ -22,7 +22,7 @@ in the release notes unless you prefer not to be named.
 ## What TURMO does that matters for security
 
 - **An elevated task.** The installer registers a scheduled task, "TURMO CpuTemp Helper", that starts when you sign in and runs
-  hidden with administrator rights. It only reads the CPU temperature (through LibreHardwareMonitor and the PawnIO driver) and
+  hidden with administrator rights. It only reads the CPU temperature (through the PawnIO driver) and
   answers the app on the local machine. The uninstaller removes it. Reports about this task (privilege escalation, a way for another
   program to make it do more, wrong file permissions on its folder) are the most welcome.
 - **One network call, only when you ask.** The Update button in About asks GitHub for the latest release. If a newer one exists it
@@ -35,6 +35,6 @@ in the release notes unless you prefer not to be named.
 ## Out of scope
 
 - Problems that need an attacker who already has administrator rights on the PC.
-- Vulnerabilities of the PawnIO driver, LibreHardwareMonitor or other third-party parts: please report them to their projects
+- Vulnerabilities of the PawnIO driver or other third-party parts: please report them to their projects
   (the list is in `THIRD_PARTY_NOTICES.md`), and tell me if TURMO makes the impact worse.
 - Reports from automated scanners without a way to reproduce the problem.
