@@ -794,5 +794,25 @@
  "A message from the tray icon when the display is disconnected or connected again.": [
   "Un message depuis l'icône de la zone de notification quand l'écran est déconnecté ou reconnecté.",
   "Uma mensagem no ícone da área de notificação quando o ecrã é desligado ou ligado de novo."
+ ],
+ "No favorite theme": [
+  "Aucun thème favori",
+  "Nenhum tema favorito"
+ ],
+ "Open the gallery": [
+  "Ouvrir la galerie",
+  "Abrir a galeria"
+ ],
+ "6 favorite themes already: remove one first.": [
+  "Déjà 6 thèmes favoris : en retirer un d'abord.",
+  "Já há 6 temas favoritos: remova um primeiro."
+ ],
+ "Add to favorites": [
+  "Ajouter aux favoris",
+  "Adicionar aos favoritos"
+ ],
+ "Remove from favorites": [
+  "Retirer des favoris",
+  "Remover dos favoritos"
  ]
 }

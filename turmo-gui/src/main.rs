@@ -14,8 +14,8 @@ use turmo_monitor::{link, lock, telemetry};
 
 mod about_page;
 /// Release number in the project's own scheme (v0.3.9.15 -> v0.4.1.1); Cargo.toml cannot hold four parts, so it is kept here.
-pub const VERSION: &str = "0.4.1.16";
-pub const VERSION_TAG: &str = "v0.4.1.16";
+pub const VERSION: &str = "0.4.1.18";
+pub const VERSION_TAG: &str = "v0.4.1.18";
 
 mod appearance;
 mod diagnostics_page;
@@ -60,12 +60,6 @@ const NAV: [(&str, &[&str]); 3] = [
     ("MONITORING", &["Dashboard", "Monitor", "Live Preview"]),
     ("DESIGN", &["Gallery", "Theme Editor", "Sensors & Graphs"]),
     ("SYSTEM", &["Settings", "Diagnostics", "About"]),
-];
-
-// (theme folder, label, accent)
-const QUICK: [(&str, &str, u32); 6] = [
-    ("cyberpunk-neon", "Cyberpunk", 0xFF2BD6), ("futuristic-hud", "Futuristic", 0x00E5FF), ("matrix-terminal", "Matrix", 0x00FF41),
-    ("hardware-dashboard", "Hardware", 0x4DA3FF), ("minimal-dark", "Minimal", 0xE8E8EC), ("rgb-gaming", "RGB", 0x8B5CF6),
 ];
 
 /// What the sampler thread hands to the window.
@@ -199,17 +193,20 @@ fn test_image() -> String {
 }
 
 /// Changes one top-level key of settings.json (the Monitor sees it live) and keeps the others.
-fn save_setting(key: &str, value: Value) -> String {
+fn save_setting(key: &str, value: Value) -> String { try_save_setting(key, value).unwrap_or_else(|e| e) }
+
+/// Same, but a failure is an `Err`, so a caller never has to read the text to know.
+fn try_save_setting(key: &str, value: Value) -> Result<String, String> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(()); // read-change-write: two saves at once would lose one key
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = settings::path();
     let mut v: Value = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or_else(|| json!({}));
-    let Some(obj) = v.as_object_mut() else { return tr("settings.json is not an object: left untouched.").into() };
+    let Some(obj) = v.as_object_mut() else { return Err(tr("settings.json is not an object: left untouched.").into()) };
     obj.insert(key.into(), value.clone());
     let tmp = path.with_extension("tmp");
     match std::fs::write(&tmp, serde_json::to_string_pretty(&v).unwrap_or_default()).and_then(|_| std::fs::rename(&tmp, &path)) {
-        Ok(()) => format!("{key}: {}", value.as_str().map_or(value.to_string(), str::to_string)),
-        Err(e) => trf("Cannot save {key}: {e}", &[("key", key), ("e", &transfer::friendly_io(&e))]),
+        Ok(()) => Ok(format!("{key}: {}", value.as_str().map_or(value.to_string(), str::to_string))),
+        Err(e) => Err(trf("Cannot save {key}: {e}", &[("key", key), ("e", &transfer::friendly_io(&e))])),
     }
 }
 
@@ -1029,14 +1026,26 @@ impl App {
                     });
                     ui.add_space(10.0);
                     let w = ui.available_width();
-                    let (cw, rows) = (((w - 8.0) / 2.0).floor(), QUICK.len().div_ceil(2));
+                    if self.gallery.names.is_empty() { self.gallery.load_meta(); }
+                    let favs = self.gallery.favorite_themes();
                     let free = ui.max_rect().max.y - ui.cursor().min.y - 1.0;
+                    if favs.is_empty() { // nothing chosen yet: a centred hint and a link to the Gallery
+                        let c = Rect::from_min_size(ui.cursor().min, Vec2::new(w, free.max(40.0))).center();
+                        ui.painter().text(c - Vec2::new(0.0, 12.0), egui::Align2::CENTER_CENTER, tr("No favorite theme"), FontId::proportional(13.0), c_muted());
+                        let link = Rect::from_center_size(c + Vec2::new(0.0, 10.0), Vec2::new(w.min(200.0), 22.0));
+                        let resp = ui.interact(link, ui.make_persistent_id("dash-quick-gallery"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                        ui.painter().text(link.center(), egui::Align2::CENTER_CENTER, tr("Open the gallery"), FontId::proportional(13.0), if resp.hovered() { c_text() } else { c_cyan() });
+                        if resp.clicked() { go = Some(3); }
+                    }
+                    // the chips keep the size of a full card of 6: fewer favorites leave empty room, never bigger chips
+                    let (cw, rows) = (((w - 8.0) / 2.0).floor(), gallery::MAX_FAVORITES.div_ceil(2));
                     let rh = ((free - 8.0 * (rows as f32 - 1.0)) / rows as f32).floor().max(40.0);
                     let o = ui.cursor().min;
-                    for (i, (folder, label, accent)) in QUICK.iter().enumerate() {
+                    for (i, folder) in favs.iter().enumerate() {
+                        let (label, accent) = self.gallery.meta.get(folder).map_or((folder.as_str(), c_cyan()), |m| (m.name.as_str(), m.accent));
                         let r = Rect::from_min_size(Pos2::new(o.x + (i % 2) as f32 * (cw + 8.0), o.y + (i / 2) as f32 * (rh + 8.0)), Vec2::new(cw, rh));
-                        let on = dir.trim_end_matches("-320x480") == *folder;
-                        if theme_chip(ui, ui.make_persistent_id(("dash-quick", i)), r, label, hex(*accent), on) { *self.note.lock().unwrap() = save_setting("theme", json!(folder)); }
+                        let on = dir.trim_end_matches("-320x480") == folder;
+                        if theme_chip(ui, ui.make_persistent_id(("dash-quick", i)), r, label, accent, on) { *self.note.lock().unwrap() = save_setting("theme", json!(folder)); }
                     }
                     ui.allocate_rect(Rect::from_min_size(o, Vec2::new(w, rows as f32 * rh + 8.0 * (rows as f32 - 1.0))), Sense::hover());
                 });

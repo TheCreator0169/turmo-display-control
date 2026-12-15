@@ -1,10 +1,10 @@
-; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.16 turmo.iss
+; TURMO (Rust) installer, Inno Setup 6. Build: ISCC.exe /DAppVersion=v0.4.1.18 turmo.iss
 ; One product, one name: "TURMO Display Control", one folder, the AppId of v3 (an install over v3 is an upgrade, one Windows entry).
 ; The first v0.4 builds used their own entry and folder "... v4": PrepareToInstall removes that install (settings stay).
 ; Layout: turmo-gui.exe, turmo-monitor.exe and themes\ together (the lookup order both exes use without env vars); the helper in helper\.
 
 #ifndef AppVersion
-  #define AppVersion "v0.4.1.16"
+  #define AppVersion "v0.4.1.18"
 #endif
 
 [Setup]
@@ -42,6 +42,7 @@ Source: "..\turmo-helper\target\release\turmo-helper.exe"; DestDir: "{app}\helpe
 Source: "..\themes\*"; DestDir: "{app}\themes"; Flags: ignoreversion recursesubdirs
 ; installed under a new name: Windows keeps the picture of an icon file by its path, and showed the old one
 Source: "turmo.ico"; DestDir: "{app}"; DestName: "turmo-logo.ico"; Flags: ignoreversion
+Source: "..\turmo-gui\assets\turmo_icon.png"; DestDir: "{app}"; DestName: "turmo-logo.png"; Flags: ignoreversion
 Source: "helper_task.ps1"; DestDir: "{app}\installer"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -63,6 +64,7 @@ Name: "{autodesktop}\TURMO"; Filename: "{app}\turmo-gui.exe"; IconFilename: "{ap
 [Registry]
 ; Name shown on the tray notifications (the GUI writes the same key at start, for a portable copy).
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\TURMO.DisplayControl"; ValueType: string; ValueName: "DisplayName"; ValueData: "TURMO Display Control"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\TURMO.DisplayControl"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\turmo-logo.png"
 ; Same entry as the Settings switch (value TURMO), so it replaces the v3 entry. Removed again on uninstall.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TURMO"; ValueData: """{app}\turmo-gui.exe"" --startup"; Tasks: startup; Flags: uninsdeletevalue
 

@@ -16,6 +16,8 @@ const NIM_DELETE: u32 = 2;
 const NIF_MESSAGE_ICON_TIP: u32 = 0x7;
 const NIF_INFO: u32 = 0x10;
 const NIIF_INFO: u32 = 1;
+const NIIF_USER: u32 = 4; // the icon in `balloon_icon`
+const NIIF_LARGE_ICON: u32 = 0x20;
 const SW_HIDE: i32 = 0;
 const SW_RESTORE: i32 = 9;
 const ID_OPEN: usize = 1;
@@ -175,7 +177,8 @@ fn balloon(hwnd: isize, text: &str) {
     d.hwnd = hwnd;
     d.id = 1;
     d.flags = NIF_INFO;
-    d.info_flags = NIIF_INFO;
+    let logo = ICON.load(Relaxed);
+    (d.info_flags, d.balloon_icon) = if logo != 0 { (NIIF_USER | NIIF_LARGE_ICON, logo) } else { (NIIF_INFO, 0) }; // the TURMO logo, not the blue "i"
     for (i, c) in text.encode_utf16().take(255).enumerate() { d.info[i] = c; }
     for (i, c) in "TURMO Display".encode_utf16().enumerate() { d.info_title[i] = c; }
     unsafe { Shell_NotifyIconW(NIM_MODIFY, &mut d) };

@@ -3,6 +3,16 @@ TURMO - CHANGELOG
 
 Builds, hashes and test results of every build are in BUILD_HISTORY.md.
 
+v0.4.1.18 (2026-12-14)
+---------------------
+- Fix: the favorite heart is a plain heart (a line showed through the middle of the one drawn by hand); it now uses the Windows icon font.
+
+v0.4.1.17 (2026-12-14)
+---------------------
+- New: favorite themes. A heart at the top right of every Gallery card (red outline; a click fills it, a second click removes it). The Dashboard "Quick theme" card shows your favorites only (6 at most; a seventh asks you to remove one first). With no favorite it says "No favorite theme" and links to the Gallery.
+- Fix: the Windows notification shows the TURMO logo.
+- Change: the rename button of your own themes moved left of the heart.
+
 v0.4.1.16 (2026-12-14)
 ---------------------
 - Fix: in Settings, the description text of a row (for example "Keep the logs") wraps and is no longer covered by the buttons beside it in a narrow window; when too little room is left, the buttons go under the text.

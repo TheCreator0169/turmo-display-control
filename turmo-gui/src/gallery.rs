@@ -85,6 +85,8 @@ pub struct Gallery {
     pub(crate) meta: HashMap<String, Meta>,
     pub(crate) names: Vec<String>,
     order: Vec<String>,
+    /// Favorite theme folders (settings `favorite_themes`), shown in the Dashboard's Quick theme.
+    favorites: Vec<String>,
     tex: HashMap<String, egui::TextureHandle>,
     inbox: Arc<Mutex<Vec<Thumb>>>,
     generation: Arc<AtomicU64>,
@@ -205,6 +207,27 @@ impl Gallery {
         }
         let raw: Value = std::fs::read_to_string(settings::path()).ok().and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok()).unwrap_or(Value::Null);
         self.order = raw["theme_order"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+        self.favorites = Vec::new();
+        for s in raw["favorite_themes"].as_array().into_iter().flatten().filter_map(|x| x.as_str()) { if !self.favorites.iter().any(|f| f == s) { self.favorites.push(s.to_string()); } } // a hand-edited duplicate counts once
+    }
+
+    /// The favorites that still exist, in gallery order, at most `MAX_FAVORITES`.
+    pub(crate) fn favorite_themes(&self) -> Vec<String> {
+        let themes = Themes::find(None);
+        self.favorites_where(|s| themes.folder(s).join("theme.json").is_file()) // a folder deleted outside the app is not offered
+    }
+
+    fn favorites_where(&self, exists: impl Fn(&str) -> bool) -> Vec<String> {
+        self.ordered().into_iter().filter(|s| self.favorites.contains(s) && exists(s)).take(MAX_FAVORITES).collect()
+    }
+
+    /// Heart clicked: add or remove `slug`. `Err` carries the message to show when the list is full.
+    fn toggle_favorite(&mut self, slug: &str) -> Result<(), String> {
+        let mut list: Vec<String> = self.favorites.iter().filter(|s| self.names.contains(s)).cloned().collect();
+        toggle_in(&mut list, slug)?;
+        try_save_setting("favorite_themes", json!(list))?; // the heart changes only when the file did
+        self.favorites = list;
+        Ok(())
     }
 
     /// Saved order first, then the others alphabetically; filtered by category and search text.
@@ -273,7 +296,7 @@ impl App {
         if shown.is_empty() { ui.label(egui::RichText::new(tr("No theme matches.")).color(c_muted())); }
         let gx = GAP;
         let (mut applied, mut edit, mut ask): (Option<String>, Option<String>, Option<String>) = (None, None, None);
-        let mut rename_ask: Option<String> = None;
+        let (mut rename_ask, mut heart_ask): (Option<String>, Option<String>) = (None, None);
         // The only scrolling page; it opens at the top every time (the offset is not kept between pages).
         let mut scroll = egui::ScrollArea::vertical().id_salt("gallery-scroll").auto_shrink([false, false]);
         if std::mem::take(&mut self.gallery.fresh) { scroll = scroll.vertical_scroll_offset(0.0); }
@@ -307,11 +330,19 @@ impl App {
                                         None => { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, tr("Rendering…"), FontId::proportional(12.0), c_dim()); }
                                     }
                                     if is_mine { // top-right corner of the preview: rename / category (no change to the card layout)
-                                        let b = Rect::from_min_size(Pos2::new(rect.max.x - 24.0, rect.min.y + 2.0), Vec2::splat(22.0));
+                                        let b = Rect::from_min_size(Pos2::new(rect.max.x - 24.0 - 30.0, rect.min.y + 2.0), Vec2::splat(22.0));
                                         let r = ui.interact(b, ui.make_persistent_id(("rename", slug)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Rename or change the category"));
                                         ui.painter().rect_filled(b, CornerRadius::same(6), if r.hovered() { c_cyan() } else { c_bg3() });
                                         ui.painter().text(b.center(), egui::Align2::CENTER_CENTER, '\u{E8AC}', FontId::new(13.0, egui::FontFamily::Name("icons".into())), if r.hovered() { c_on_accent() } else { c_text() });
                                         if r.clicked() { rename_ask = Some(slug.clone()); }
+                                    }
+                                    { // top-right corner of the preview, over the picture: the card does not grow
+                                        let fav = self.gallery.favorites.contains(slug);
+                                        let b = Rect::from_min_size(Pos2::new(rect.max.x - 30.0, rect.min.y), Vec2::splat(28.0));
+                                        let r = ui.interact(b, ui.make_persistent_id(("favorite", slug)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand)
+                                            .on_hover_text(tr(if fav { "Remove from favorites" } else { "Add to favorites" }));
+                                        ui.painter().text(b.center(), egui::Align2::CENTER_CENTER, if fav { '\u{EB52}' } else { '\u{EB51}' }, FontId::new(if r.hovered() { 21.0 } else { 19.0 }, egui::FontFamily::Name("icons".into())), Color32::from_rgb(0xE5, 0x39, 0x35)); // Segoe MDL2: EB52 solid heart, EB51 outline
+                                        if r.clicked() { heart_ask = Some(slug.clone()); }
                                     }
                                     if on {
                                         let b = Rect::from_min_size(rect.min + Vec2::new(2.0, 2.0), Vec2::new(54.0, 18.0));
@@ -375,6 +406,9 @@ impl App {
             self.editor.edit(&slug, landscape);
             self.page = 4;
         }
+        if let Some(slug) = heart_ask {
+            if let Err(e) = self.gallery.toggle_favorite(&slug) { *self.note.lock().unwrap() = e; }
+        }
         if let Some(slug) = rename_ask {
             let cat = self.gallery.meta.get(&slug).map_or(CATEGORIES.len() - 1, |m| CATEGORIES.iter().skip(1).position(|c| *c == category(&slug, m.declared.as_deref())).map_or(CATEGORIES.len() - 1, |i| i + 1));
             self.gallery.rename = Some((slug.clone(), slug, cat));
@@ -423,6 +457,10 @@ impl App {
             self.editor.forget(&slug);
             let order: Vec<String> = self.gallery.order.iter().map(|s| if *s == slug { new.clone() } else { s.clone() }).collect();
             if order != self.gallery.order { save_setting("theme_order", json!(order)); }
+            if self.gallery.favorites.contains(&slug) {
+                let favs: Vec<String> = self.gallery.favorites.iter().map(|s| if *s == slug { new.clone() } else { s.clone() }).collect();
+                if let Err(e) = try_save_setting("favorite_themes", json!(favs)) { *self.note.lock().unwrap() = e; }
+            }
         }
         self.gallery.names.clear();
         self.gallery.started_for = None;
@@ -451,14 +489,29 @@ impl App {
         if choice == 1 { return; }
         let result = if settings::alias(active).trim_end_matches("-320x480") == slug { Err(tr("The active theme cannot be deleted.").to_string()) }
             else { victims(&Themes::custom(), slug).and_then(|v| recycle(&v)) };
+        let deleted = result.is_ok();
         *self.note.lock().unwrap() = match result { Ok(()) => trf("Deleted {slug} (Recycle Bin)", &[("slug", slug)]), Err(e) => e };
         crate::guilog::line(&format!("gallery: delete {slug}: {}", self.note.lock().unwrap()));
         self.gallery.names.clear();
         self.gallery.started_for = None;
         self.gallery.open.remove(slug);
+        if deleted && self.gallery.favorites.iter().any(|s| s == slug) { // a theme created later under this name must not come back as a favorite
+            if let Err(e) = try_save_setting("favorite_themes", json!(self.gallery.favorites.iter().filter(|s| *s != slug).collect::<Vec<_>>())) { *self.note.lock().unwrap() = e; }
+        }
         self.themes = Themes::find(None).names();
         self.editor.forget(slug);
     }
+}
+
+/// Most favorites the Quick theme card can hold.
+pub(crate) const MAX_FAVORITES: usize = 6;
+
+/// Adds `slug`, or removes it when already there; refuses a seventh favorite.
+fn toggle_in(list: &mut Vec<String>, slug: &str) -> Result<(), String> {
+    if let Some(i) = list.iter().position(|s| s == slug) { list.remove(i); return Ok(()); }
+    if list.len() >= MAX_FAVORITES { return Err(tr("6 favorite themes already: remove one first.").to_string()); }
+    list.push(slug.to_string());
+    Ok(())
 }
 
 /// Columns of at least 210 px and the card width that makes the row end exactly on `avail`.
@@ -470,6 +523,24 @@ fn card_columns(avail: f32, gap: f32) -> (usize, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn favorites_toggle_and_stop_at_six() {
+        let mut l: Vec<String> = Vec::new();
+        for i in 0..MAX_FAVORITES { toggle_in(&mut l, &format!("t{i}")).unwrap(); }
+        assert!(toggle_in(&mut l, "seventh").is_err() && l.len() == MAX_FAVORITES && !l.contains(&"seventh".to_string())); // refused, list unchanged
+        toggle_in(&mut l, "t2").unwrap(); // a second click removes it
+        assert!(!l.contains(&"t2".to_string()) && l.len() == MAX_FAVORITES - 1);
+        toggle_in(&mut l, "seventh").unwrap(); // room again
+        assert_eq!(l.len(), MAX_FAVORITES);
+    }
+
+    #[test]
+    fn favorite_themes_keep_gallery_order_and_skip_missing_themes() {
+        let g = Gallery { names: vec!["a".into(), "b".into(), "c".into()], order: vec!["c".into()], favorites: vec!["b".into(), "gone".into(), "c".into()], ..Default::default() };
+        assert_eq!(g.favorites_where(|_| true), vec!["c".to_string(), "b".to_string()]);
+        assert_eq!(g.favorites_where(|s| s != "c"), vec!["b".to_string()]); // folder gone from disk
+    }
 
     #[test]
     fn cards_fill_the_row_exactly() {

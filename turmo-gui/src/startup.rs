@@ -57,7 +57,12 @@ fn put(subkey: &str, name: &str, cmd: Option<&str>) -> Result<(), String> {
 pub const APP_ID: &str = "TURMO.DisplayControl";
 pub fn register_app_name() {
     unsafe extern "system" { fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> i32; }
-    let _ = put(&format!(r"Software\Classes\AppUserModelId\{APP_ID}"), "DisplayName", Some("TURMO Display Control"));
+    let key = format!(r"Software\Classes\AppUserModelId\{APP_ID}");
+    let _ = put(&key, "DisplayName", Some("TURMO Display Control"));
+    // the logo of the notification: the picture the installer puts beside the exe
+    if let Some(logo) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("turmo-logo.png"))).filter(|p| p.is_file()) {
+        let _ = put(&key, "IconUri", logo.to_str());
+    }
     unsafe { SetCurrentProcessExplicitAppUserModelID(wide(APP_ID).as_ptr()) };
 }
 
